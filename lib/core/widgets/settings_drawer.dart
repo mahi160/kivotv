@@ -511,7 +511,7 @@ class _StepButton extends StatelessWidget {
 /// [PlaylistRepository] on purpose — see core/image_cache_util.dart.
 Future<void> _refreshNow(WidgetRef ref) async {
   await clearImageCache();
-  await ref.read(repositoryProvider).manualRefresh();
+  await ref.read(repositoryProvider).refreshAll();
 }
 
 class _SourcesSection extends ConsumerWidget {
@@ -520,10 +520,10 @@ class _SourcesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final fetching =
-        ref.watch(isFetchingProvider).asData?.value ?? false;
-    final playlists =
-        ref.watch(playlistsProvider).asData?.value ?? const [];
+    // .value (not .asData) keeps the previous list while a reload runs —
+    // otherwise the rows vanish for a frame and D-pad focus jumps away.
+    final fetching = ref.watch(isFetchingProvider).value ?? false;
+    final playlists = ref.watch(playlistsProvider).value ?? const [];
 
     return Column(
       children: [
@@ -532,7 +532,7 @@ class _SourcesSection extends ConsumerWidget {
           title: 'Refresh now',
           subtitle: fetching
               ? 'Updating channels…'
-              : 'Re-fetch live matches + playlists',
+              : 'Re-fetch all enabled sources',
           isDark: isDark,
           onTap: fetching ? null : () => _refreshNow(ref),
           trailing: fetching
@@ -550,15 +550,15 @@ class _SourcesSection extends ConsumerWidget {
         ...playlists.map(
           (p) => _SettingsRow(
             key: ValueKey(p.id),
-            icon: p.url.startsWith('kivo://footmad/')
-                ? Icons.sports_soccer_rounded
-                : p.isBuiltIn
-                    ? Icons.live_tv_rounded
-                    : Icons.playlist_play_rounded,
+            icon: p.isBuiltIn
+                ? Icons.live_tv_rounded
+                : Icons.playlist_play_rounded,
             title: p.name,
-            subtitle: p.isBuiltIn
-                ? 'Built-in source'
-                : (Uri.tryParse(p.url)?.host ?? p.url),
+            subtitle: p.enabled && !p.available
+                ? 'Unavailable · channels hidden'
+                : p.isBuiltIn
+                    ? 'Built-in source'
+                    : (Uri.tryParse(p.url)?.host ?? p.url),
             isDark: isDark,
             onTap: () => ref
                 .read(repositoryProvider)

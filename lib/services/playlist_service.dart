@@ -49,7 +49,7 @@ class PlaylistService {
 
       // Parse on a background isolate — the regex loop over 10k+ lines
       // would jank the UI for ~200 ms on a low-end TV SoC if run here.
-      return compute(parseM3u, body);
+      return await compute(parseM3u, body);
     } finally {
       client.close(force: true);
     }

@@ -102,23 +102,6 @@ Future<void> observeCacheSpeed(
   } catch (_) {}
 }
 
-/// ClearKey DRM: pass kid→key pairs as mpv's decryption-keys option so libmpv
-/// can decrypt CENC DASH segments. Format: kid/key:kid/key...
-Future<void> applyClearKeys(
-  Player player,
-  Map<String, String> clearKeys,
-) async {
-  final platform = player.platform;
-  if (platform is! NativePlayer || clearKeys.isEmpty) return;
-  final keyStr =
-      clearKeys.entries.map((e) => '${e.key}/${e.value}').join(':');
-  try {
-    await platform.setProperty('decryption-keys', keyStr);
-  } catch (_) {
-    // mpv build doesn't support this option — ignore and try anyway.
-  }
-}
-
 /// User-initiated live-edge snap. Reads the demuxer cache end position and
 /// seeks there. Causes a brief re-buffer but the user explicitly asked for it.
 Future<void> snapToLiveEdge(Player player) async {

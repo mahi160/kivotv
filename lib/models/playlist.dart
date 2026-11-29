@@ -5,6 +5,7 @@ class Playlist {
     required this.url,
     this.lastRefreshedAt,
     this.enabled = true,
+    this.available = true,
   });
 
   final int id;
@@ -18,6 +19,10 @@ class Playlist {
   /// Whether this source is enabled. Disabled playlists' channels are hidden
   /// from all sections (home, search, favourites).
   final bool enabled;
+
+  /// False when the last refresh of this source failed (unreachable server,
+  /// off its network). Its channels are hidden until a refresh succeeds.
+  final bool available;
 
   DateTime? get lastRefreshedDateTime => lastRefreshedAt == null
       ? null
@@ -43,6 +48,7 @@ class Playlist {
       url: map['url'] as String,
       lastRefreshedAt: map['last_refreshed_at'] as int?,
       enabled: (map['enabled'] as int? ?? 1) != 0,
+      available: (map['available'] as int? ?? 1) != 0,
     );
   }
 
@@ -52,6 +58,7 @@ class Playlist {
       'url': url,
       'last_refreshed_at': lastRefreshedAt,
       'enabled': enabled ? 1 : 0,
+      'available': available ? 1 : 0,
     };
   }
 
@@ -61,6 +68,7 @@ class Playlist {
     String? url,
     int? lastRefreshedAt,
     bool? enabled,
+    bool? available,
   }) {
     return Playlist(
       id: id ?? this.id,
@@ -68,6 +76,7 @@ class Playlist {
       url: url ?? this.url,
       lastRefreshedAt: lastRefreshedAt ?? this.lastRefreshedAt,
       enabled: enabled ?? this.enabled,
+      available: available ?? this.available,
     );
   }
 }

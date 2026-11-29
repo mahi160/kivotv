@@ -35,7 +35,7 @@ class DatabaseService {
     final dbPath = _testDbPath ?? p.join(await getDatabasesPath(), 'kivo.db');
     final opened = await openDatabase(
       dbPath,
-      version: 9,
+      version: 11,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys=ON'),
       onCreate: (db, _) => _createSchema(db),
       onUpgrade: (db, oldVersion, _) async {
@@ -162,6 +162,25 @@ CREATE TABLE IF NOT EXISTS recently_watched (
             ' SELECT url, playlist_id FROM channels',
           );
         }
+        // v9 → v10: per-source availability (last refresh succeeded), and
+        // drop sources removed from the app (dead upstream / not needed).
+        if (oldVersion < 10) {
+          await _addColumnIfMissing(
+            db,
+            'playlists',
+            'available',
+            'INTEGER NOT NULL DEFAULT 1',
+          );
+          await db.execute(
+            'DELETE FROM playlists WHERE url IN '
+            "('kivo://tflix', 'kivo://streamcrichd', 'kivo://localiptv',"
+            " 'kivo://footmad') OR url LIKE 'kivo://footmad/%'",
+          );
+        }
+        // v10 → v11: per-channel consecutive playback failures.
+        if (oldVersion < 11) {
+          await db.execute(_channelFailuresCreateSql);
+        }
       },
     );
     _db = opened;
@@ -183,7 +202,8 @@ CREATE TABLE playlists (
   name              TEXT    NOT NULL,
   url               TEXT    NOT NULL UNIQUE,
   last_refreshed_at INTEGER,
-  enabled           INTEGER NOT NULL DEFAULT 1
+  enabled           INTEGER NOT NULL DEFAULT 1,
+  available         INTEGER NOT NULL DEFAULT 1
 )''');
     // is_pinned / is_broken were dropped from the app layer; new installs
     // never create those columns (legacy DBs keep them, harmlessly ignored).
@@ -207,6 +227,7 @@ CREATE TABLE recently_watched (
 )''');
     await db.execute(_channelPlaylistsCreateSql);
     await db.execute(_channelPlaylistsIndexSql);
+    await db.execute(_channelFailuresCreateSql);
     await db.execute('CREATE INDEX idx_channels_name      ON channels(name)');
     await db.execute(
       'CREATE INDEX idx_channels_group     ON channels(group_name)',
@@ -250,6 +271,18 @@ CREATE TABLE IF NOT EXISTS channel_playlists (
       'CREATE INDEX IF NOT EXISTS idx_channel_playlists_playlist'
       ' ON channel_playlists(playlist_id)';
 
+  // Consecutive playback failures per channel url. Kept out of `channels` so
+  // bumping a counter doesn't fire the FTS update trigger. No FK: an orphan
+  // row is harmless and cleared by [clearChannelFailures].
+  static const _channelFailuresCreateSql = '''
+CREATE TABLE IF NOT EXISTS channel_failures (
+  channel_url TEXT    PRIMARY KEY,
+  count       INTEGER NOT NULL
+)''';
+
+  /// A channel with this many consecutive failures is hidden everywhere.
+  static const deadChannelThreshold = 3;
+
   // FTS5 virtual table definition. Content table = channels, so FTS5 reads
   // the actual text by rowid from `channels` and stores only the index.
   static const _ftsCreateSql = '''
@@ -280,9 +313,10 @@ CREATE TRIGGER IF NOT EXISTS channels_au AFTER UPDATE ON channels BEGIN
   INSERT INTO channels_fts(rowid, search_text) VALUES (new.rowid, new.search_text);
 END''';
 
-  /// SQL fragment restricting channel rows to ones listed by at least one
-  /// enabled playlist. [prefix] is the table-alias dot-prefix for the `url`
-  /// column being compared (e.g. `_enabledFilter('c.')` when the query
+  /// SQL fragment restricting channel rows to visible ones: listed by at
+  /// least one enabled and available (last refresh succeeded) playlist, and
+  /// not dead (see [deadChannelThreshold]). [prefix] is the table-alias
+  /// dot-prefix for the `url` column being compared (e.g. `_enabledFilter('c.')` when the query
   /// aliases channels as `c`). Defaults to the real table name, `channels.`
   /// — NOT `''` — because the subquery's own `playlists` table also has a
   /// `url` column; a bare, unqualified `url` reference would resolve to
@@ -297,7 +331,11 @@ END''';
   static String _enabledFilter([String prefix = 'channels.']) =>
       'EXISTS (SELECT 1 FROM channel_playlists cp'
       ' JOIN playlists p ON p.id = cp.playlist_id'
-      ' WHERE cp.channel_url = ${prefix}url AND p.enabled = 1)';
+      ' WHERE cp.channel_url = ${prefix}url'
+      ' AND p.enabled = 1 AND p.available = 1)'
+      ' AND NOT EXISTS (SELECT 1 FROM channel_failures f'
+      ' WHERE f.channel_url = ${prefix}url'
+      ' AND f.count >= $deadChannelThreshold)';
 
   /// True if the FTS5 table exists in this database (SQLite 3.9+ / Android 7+).
   /// Result is cached after the first check.
@@ -347,6 +385,16 @@ END''';
     await db.update(
       'playlists',
       {'enabled': enabled ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> setPlaylistAvailable(int id, {required bool available}) async {
+    final db = await database;
+    await db.update(
+      'playlists',
+      {'available': available ? 1 : 0},
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -633,15 +681,10 @@ END''';
   /// Top [groupLimit] groups by channel count, each capped at [perGroupLimit]
   /// channels, for the Netflix-style Home rows.
   ///
-  /// [excludeUrlPrefix] hides channels whose reference starts with it (e.g.
-  /// live matches, which have their own dashboard row) — the caller decides
-  /// which scheme that is; this layer has no feature-specific knowledge of it.
-  ///
   /// Deliberately avoids SQLite window functions (ROW_NUMBER OVER) so it
   /// works on every Android SQLite build including older OEM builds that
   /// ship SQLite < 3.25. Per-group capping is done in Dart after the query.
   Future<List<MapEntry<String, List<Channel>>>> channelsByGroup({
-    String? excludeUrlPrefix,
     int groupLimit = 15,
     int perGroupLimit = 30,
   }) async {
@@ -650,9 +693,6 @@ END''';
     // Empty/null groups collapse into 'Other'.
     const groupExpr = "COALESCE(NULLIF(group_name, ''), 'Other')";
     const groupExprC = "COALESCE(NULLIF(c.group_name, ''), 'Other')";
-    final notLiveMatch = excludeUrlPrefix == null ? '1=1' : 'url NOT LIKE ?';
-    final notLiveMatchC = excludeUrlPrefix == null ? '1=1' : 'c.url NOT LIKE ?';
-    final excludeArg = excludeUrlPrefix == null ? null : '$excludeUrlPrefix%';
 
     // Single query: inline the top-groups subquery so we avoid a second
     // round-trip to SQLite. The subquery is cheap (one index scan) and
@@ -662,13 +702,11 @@ END''';
 SELECT c.*,
        $groupExprC AS _g
 FROM   channels c
-WHERE  $notLiveMatchC
-  AND  ${_enabledFilter('c.')}
+WHERE  ${_enabledFilter('c.')}
   AND  $groupExprC IN (
          SELECT $groupExpr AS _g
          FROM   channels
-         WHERE  $notLiveMatch
-           AND  ${_enabledFilter()}
+         WHERE  ${_enabledFilter()}
          GROUP  BY _g
          ORDER  BY COUNT(*) DESC
          LIMIT  ?
@@ -676,7 +714,7 @@ WHERE  $notLiveMatchC
 ORDER  BY $groupExprC COLLATE NOCASE ASC,
           c.name COLLATE NOCASE ASC
 ''',
-      [?excludeArg, ?excludeArg, groupLimit],
+      [groupLimit],
     );
     if (rows.isEmpty) return [];
 
@@ -702,23 +740,6 @@ ORDER  BY $groupExprC COLLATE NOCASE ASC,
     final rows = await db.query(
       'channels',
       where: 'is_favorite = 1 AND ${_enabledFilter()}',
-      orderBy: 'name COLLATE NOCASE ASC',
-      limit: limit,
-    );
-    return rows.map(Channel.fromDb).toList();
-  }
-
-  /// Channels shown in the "Live Now" dashboard row — those whose reference
-  /// starts with [urlPrefix] (the caller owns which scheme that is).
-  Future<List<Channel>> liveMatches({
-    required String urlPrefix,
-    int limit = 40,
-  }) async {
-    final db = await database;
-    final rows = await db.query(
-      'channels',
-      where: 'url LIKE ? AND ${_enabledFilter()}',
-      whereArgs: ['$urlPrefix%'],
       orderBy: 'name COLLATE NOCASE ASC',
       limit: limit,
     );
@@ -753,14 +774,36 @@ LIMIT  ?
     );
   }
 
-  Future<void> updateChannelName(String channelUrl, String name) async {
+  Future<void> recordChannelFailure(String channelUrl) async {
     final db = await database;
-    await db.update(
-      'channels',
-      {'name': name, 'search_text': name.toLowerCase()},
-      where: 'url = ?',
+    // Two-step upsert: no SQLite 3.24+ ON CONFLICT needed (see replaceChannels).
+    await db.transaction((txn) async {
+      await txn.rawInsert(
+        'INSERT OR IGNORE INTO channel_failures (channel_url, count)'
+        ' VALUES (?, 0)',
+        [channelUrl],
+      );
+      await txn.rawUpdate(
+        'UPDATE channel_failures SET count = count + 1 WHERE channel_url = ?',
+        [channelUrl],
+      );
+    });
+  }
+
+  /// Returns true if a failure record existed (i.e. visibility may change).
+  Future<bool> clearChannelFailure(String channelUrl) async {
+    final db = await database;
+    final n = await db.delete(
+      'channel_failures',
+      where: 'channel_url = ?',
       whereArgs: [channelUrl],
     );
+    return n > 0;
+  }
+
+  Future<void> clearChannelFailures() async {
+    final db = await database;
+    await db.delete('channel_failures');
   }
 
   Future<void> markWatched(String channelUrl) async {

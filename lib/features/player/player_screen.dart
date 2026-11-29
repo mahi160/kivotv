@@ -55,8 +55,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _showChannelList = false;
   Timer? _hideTimer;
 
-  // ── app lifecycle ──────────────────────────────────────────────────────────
-  bool _wasPlayingBeforePause = false;
+  // ── number-key entry ──
+  /// Digits typed so far; committed 2 s after the last digit (or on OK).
+  String _digits = '';
+  Timer? _digitTimer;
+
+  static final _digitKeys = <LogicalKeyboardKey, int>{
+    LogicalKeyboardKey.digit0: 0, LogicalKeyboardKey.numpad0: 0,
+    LogicalKeyboardKey.digit1: 1, LogicalKeyboardKey.numpad1: 1,
+    LogicalKeyboardKey.digit2: 2, LogicalKeyboardKey.numpad2: 2,
+    LogicalKeyboardKey.digit3: 3, LogicalKeyboardKey.numpad3: 3,
+    LogicalKeyboardKey.digit4: 4, LogicalKeyboardKey.numpad4: 4,
+    LogicalKeyboardKey.digit5: 5, LogicalKeyboardKey.numpad5: 5,
+    LogicalKeyboardKey.digit6: 6, LogicalKeyboardKey.numpad6: 6,
+    LogicalKeyboardKey.digit7: 7, LogicalKeyboardKey.numpad7: 7,
+    LogicalKeyboardKey.digit8: 8, LogicalKeyboardKey.numpad8: 8,
+    LogicalKeyboardKey.digit9: 9, LogicalKeyboardKey.numpad9: 9,
+  };
 
   // ── subscriptions ──────────────────────────────────────────────────────────
   ProviderSubscription<double>? _audioDelaySubscription;
@@ -115,9 +130,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       initialChannel: widget.channel,
     );
     _session.zapListProvider = () => _effectiveZapList;
-    _session.onChannelRenamed = (renamed) {
-      if (mounted) setState(() => _replaceChannel(renamed));
-    };
     _session.addListener(_onSessionChanged);
 
     _loadChannels();
@@ -168,6 +180,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
     _hideTimer?.cancel();
+    _digitTimer?.cancel();
     _audioDelaySubscription?.close();
     _sidebarScroll.dispose();
     _currentSidebarFocus.dispose();
@@ -184,12 +197,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
+      // hidden fires first on Android (Home button); both are idempotent.
+      case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
-        _wasPlayingBeforePause =
-            _session.player.state.playing || _session.player.state.buffering;
-        _session.player.pause();
+        _session.suspend();
       case AppLifecycleState.resumed:
-        if (_wasPlayingBeforePause) _session.retry();
+        _session.resume();
       default:
         break;
     }
@@ -308,6 +321,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _playNext({bool resetSkipBudget = true}) =>
       _session.next(resetSkipBudget: resetSkipBudget);
 
+  // ── number keys ──
+
+  void _onDigit(int digit) {
+    if (_digits.length >= 4) return;
+    setState(() => _digits += '$digit');
+    _digitTimer?.cancel();
+    _digitTimer = Timer(const Duration(seconds: 2), _commitDigits);
+  }
+
+  /// Channel numbers match the overlay's "N / total" pill (1-based position
+  /// in the zap list). A lone 0 recalls the previous channel.
+  void _commitDigits() {
+    _digitTimer?.cancel();
+    if (!mounted || _digits.isEmpty) return;
+    final n = int.parse(_digits);
+    setState(() => _digits = '');
+    final list = _effectiveZapList;
+    if (n == 0) {
+      _session.recall();
+    } else if (n <= list.length) {
+      _open(list[n - 1]);
+    }
+  }
+
   // ── key handling ───────────────────────────────────────────────────────────
 
   KeyEventResult _onKeyEvent(FocusNode _, KeyEvent event) {
@@ -345,10 +382,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (isDown || isUp) return KeyEventResult.ignored;
     }
 
+    final digit = _digitKeys[key];
+    if (digit != null) {
+      _onDigit(digit);
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.mediaLast) {
+      _session.recall();
+      return KeyEventResult.handled;
+    }
+
     if (key == LogicalKeyboardKey.goBack ||
         key == LogicalKeyboardKey.escape ||
         key == LogicalKeyboardKey.browserBack) {
-      if (mounted) _goHome();
+      // Back cancels a half-typed channel number before it leaves the player.
+      if (_digits.isNotEmpty) {
+        _digitTimer?.cancel();
+        setState(() => _digits = '');
+      } else if (mounted) {
+        _goHome();
+      }
       return KeyEventResult.handled;
     }
 
@@ -377,7 +431,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (key == LogicalKeyboardKey.select ||
         key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.gameButtonA) {
-      if (_session.error != null) {
+      if (_digits.isNotEmpty) {
+        _commitDigits();
+      } else if (_session.error != null) {
         _open(_session.currentChannel);
       } else {
         _toggleOverlay();
@@ -512,6 +568,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   ),
                 ),
               ),
+
+              // ── Typed channel number ──
+              if (_digits.isNotEmpty)
+                Positioned(
+                  top: AppSpacing.tvEdge,
+                  right: AppSpacing.tvEdge,
+                  child: ChannelNumberEntry(digits: _digits),
+                ),
 
               // ── Auto-skip toast ───────────────────────────────────────────
               Positioned(

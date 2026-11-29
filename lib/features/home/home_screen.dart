@@ -5,12 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/back_guard.dart';
 import '../../core/router/app_router.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/gradient_background.dart';
 import '../../core/widgets/app_nav_bar.dart';
 import '../../core/widgets/channel_card.dart';
-import '../../core/widgets/focusable_tap.dart';
 import '../../core/widgets/settings_drawer.dart';
 import '../../models/channel.dart';
 import '../../providers/dashboard_provider.dart';
@@ -107,13 +105,12 @@ class _DashboardList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(liveMatchesProvider).value ?? [];
     final favs = ref.watch(favoritesProvider).value ?? [];
     final recent = ref.watch(recentProvider).value ?? [];
     final groups = ref.watch(groupsProvider).value ?? [];
 
     // Autofocus goes to the first non-empty section in display order
-    // (Live → Favs → Recent → Groups) so the focused card is always near
+    // (Favs → Recent → Groups) so the focused card is always near
     // the top of the list — Flutter's ensureVisible scroll won't push the
     // section header above the viewport.
     var autofocusClaimed = false;
@@ -123,7 +120,6 @@ class _DashboardList extends ConsumerWidget {
       return true;
     }
 
-    final autofocusLive = claim(live);
     final autofocusFavs = claim(favs);
     final autofocusRecent = claim(recent);
     final autofocusGroups = claim(groups);
@@ -136,14 +132,6 @@ class _DashboardList extends ConsumerWidget {
         AppSpacing.xxl,
       ),
       children: [
-        _ChannelSection(
-          channels: live,
-          title: 'Live Now',
-          live: true,
-          onOpen: (ch) => onOpen(ch, const []),
-          makeCountLabel: (ch) => '${ch.length} matches',
-          autofocusFirst: autofocusLive,
-        ),
         _ChannelSection(
           channels: favs,
           title: 'Favourites',
@@ -171,7 +159,6 @@ class _ChannelSection extends StatelessWidget {
     required this.title,
     required this.onOpen,
     this.makeCountLabel,
-    this.live = false,
     this.autofocusFirst = false,
   });
 
@@ -179,7 +166,6 @@ class _ChannelSection extends StatelessWidget {
   final String title;
   final ValueChanged<Channel> onOpen;
   final String? Function(List<Channel>)? makeCountLabel;
-  final bool live;
   final bool autofocusFirst;
 
   @override
@@ -190,7 +176,6 @@ class _ChannelSection extends StatelessWidget {
       children: [
         _DashboardSection(
           title: title,
-          live: live,
           countLabel: makeCountLabel?.call(channels),
           channels: channels,
           onOpen: onOpen,
@@ -247,7 +232,6 @@ class _DashboardSection extends StatelessWidget {
     required this.channels,
     required this.onOpen,
     this.countLabel,
-    this.live = false,
     this.autofocusFirst = false,
   });
 
@@ -255,7 +239,6 @@ class _DashboardSection extends StatelessWidget {
   final List<Channel> channels;
   final ValueChanged<Channel> onOpen;
   final String? countLabel;
-  final bool live;
   final bool autofocusFirst;
 
   @override
@@ -292,16 +275,14 @@ class _DashboardSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _SectionHeader(title: title, countLabel: countLabel, live: live),
+            _SectionHeader(title: title, countLabel: countLabel),
             const SizedBox(height: AppSpacing.sm),
 
             // RepaintBoundary per row: a focused card's scale animation stays
             // in its own compositor layer and doesn't repaint sibling rows.
             RepaintBoundary(
               child: SizedBox(
-                height: live
-                    ? AppSpacing.tvLiveCardHeight
-                    : AppSpacing.tvRowCardHeight,
+                height: AppSpacing.tvRowCardHeight,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
@@ -335,20 +316,12 @@ class _DashboardSection extends StatelessWidget {
                           right: isLast ? 0 : AppSpacing.tvRowGap,
                         ),
                         child: SizedBox(
-                          width: live
-                              ? AppSpacing.tvLiveCardWidth
-                              : AppSpacing.tvRowCardWidth,
-                          child: live
-                              ? _LiveMatchCard(
-                                  channel: channels[index],
-                                  autofocus: autofocusFirst && isFirst,
-                                  onTap: () => onOpen(channels[index]),
-                                )
-                              : ChannelCard(
-                                  channel: channels[index],
-                                  autofocus: autofocusFirst && isFirst,
-                                  onTap: () => onOpen(channels[index]),
-                                ),
+                          width: AppSpacing.tvRowCardWidth,
+                          child: ChannelCard(
+                            channel: channels[index],
+                            autofocus: autofocusFirst && isFirst,
+                            onTap: () => onOpen(channels[index]),
+                          ),
                         ),
                       ),
                     );
@@ -364,148 +337,25 @@ class _DashboardSection extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Live-match card
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LiveMatchCard extends StatelessWidget {
-  const _LiveMatchCard({
-    required this.channel,
-    required this.onTap,
-    this.autofocus = false,
-  });
-
-  final Channel channel;
-  final VoidCallback onTap;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final palette = AppColors.of(isDark);
-    final surface = palette.surface;
-    final accent = AppColors.focus(isDark);
-    final text1 = palette.text1;
-    final border = palette.border;
-
-    return FocusableTap(
-      autofocus: autofocus,
-      onTap: onTap,
-      builder: (_, focused) => AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOut,
-          transform: Matrix4.diagonal3Values(
-            focused ? 1.03 : 1.0,
-            focused ? 1.03 : 1.0,
-            1.0,
-          ),
-          transformAlignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            border: Border.all(
-              color: focused ? accent : border,
-              width: focused ? 2 : 1,
-              strokeAlign: BorderSide.strokeAlignOutside,
-            ),
-          ),
-          child: Row(
-            children: [
-              ChannelAvatar(
-                logoUrl: channel.logo,
-                name: channel.name,
-                size: 34,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  channel.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: text1,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                ),
-              ),
-            ],
-          ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Section header
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.countLabel,
-    required this.live,
-  });
+  const _SectionHeader({required this.title, required this.countLabel});
 
   final String title;
   final String? countLabel;
-  final bool live;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (live) ...[const _LiveDot(), const SizedBox(width: 10)],
         Text(title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(width: 12),
         if (countLabel != null)
-          live
-              ? Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.live.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    countLabel!,
-                    style: const TextStyle(
-                      fontFamily: 'Outfit',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.3,
-                      color: AppColors.live,
-                    ),
-                  ),
-                )
-              : Text(
-                  countLabel!,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
+          Text(countLabel!, style: Theme.of(context).textTheme.bodyMedium),
       ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Live dot
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LiveDot extends StatelessWidget {
-  const _LiveDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 8,
-      height: 8,
-      decoration: const BoxDecoration(
-        color: AppColors.live,
-        shape: BoxShape.circle,
-      ),
     );
   }
 }

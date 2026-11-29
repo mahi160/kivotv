@@ -11,10 +11,11 @@ import '../../core/theme/gradient_background.dart';
 import '../../core/widgets/channel_card.dart';
 import '../../core/widgets/circle_back_button.dart';
 import '../../models/channel.dart';
+import '../../providers/dashboard_provider.dart';
 import '../../providers/repository_provider.dart';
 import '../../providers/sort_provider.dart';
 
-/// Global search across every channel + live match. Reached from the nav-bar
+/// Global search across every channel. Reached from the nav-bar
 /// search button. The field autofocuses (TV leanback IME); D-pad Down from the
 /// field jumps into the results grid.
 class SearchScreen extends ConsumerStatefulWidget {
@@ -177,7 +178,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                           decoration: const InputDecoration(
                             filled: true,
-                            hintText: 'Search channels & matches…',
+                            hintText: 'Search channels…',
                             prefixIcon: Icon(Icons.search_rounded, size: 24),
                           ),
                         ),
@@ -207,6 +208,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return Center(child: Text('No results for “$_query”', style: t));
     }
     final count = _results.length + (_hasMore ? 1 : 0);
+    // The same channel name often comes from several sources; show which.
+    final sourceNames = {
+      for (final p in ref.watch(playlistsProvider).value ?? const []) p.id: p.name,
+    };
     return GridView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(
@@ -233,9 +238,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           );
         }
         final c = _results[i];
+        final source = sourceNames[c.playlistId];
+        final group = c.group;
         return ChannelCard(
           key: ValueKey(c.url),
           channel: c,
+          subtitle: [
+            if (group != null && group.isNotEmpty) group,
+            ?source,
+          ].join(' · '),
           autofocus: i == 0,
           onTap: () => _open(c),
         );

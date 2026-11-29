@@ -5,7 +5,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../models/channel.dart';
-import '../../services/player_tuning.dart';
+import '../../services/error_log.dart';
 import '../../services/playlist_repository.dart';
 import '../../services/stream_resolver.dart';
 import 'drift_tracker.dart';
@@ -49,6 +49,7 @@ class PlaybackSession extends ChangeNotifier {
       if (!_markedWatched) {
         _markedWatched = true;
         _repository.markWatched(_currentChannel);
+        _repository.recordChannelSuccess(_currentChannel);
       }
     });
     // Restart the watchdog on every buffering=true so silent stalls are caught.
@@ -60,9 +61,7 @@ class PlaybackSession extends ChangeNotifier {
       _startWatchdog();
     });
     // Hard error (404, refused, bad codec) → immediate auto-skip.
-    _errorSubscription = player.stream.error.listen(
-      (_) => _handleStreamFailure(),
-    );
+    _errorSubscription = player.stream.error.listen(_handleStreamFailure);
   }
 
   static const _streamTimeout = Duration(seconds: 20);
@@ -82,14 +81,12 @@ class PlaybackSession extends ChangeNotifier {
   /// channel/zap lists.
   List<Channel> Function() zapListProvider = () => const [];
 
-  /// Called when stream resolution discovers a better display name for the
-  /// current channel (repository owns the placeholder-name policy). The
-  /// session's own [currentChannel] is already updated by the time this
-  /// fires; screens use it only to patch their own channel-list copies.
-  void Function(Channel updated)? onChannelRenamed;
-
   Channel _currentChannel;
   Channel get currentChannel => _currentChannel;
+
+  /// The channel the user was on before their last own channel change
+  /// (auto-skips don't count), for last-channel recall.
+  Channel? _previousChannel;
 
   String? _error;
   String? get error => _error;
@@ -118,6 +115,14 @@ class PlaybackSession extends ChangeNotifier {
   Timer? _expiryTimer;
   bool _disposed = false;
 
+  /// True while the app is in the background. Blocks every path that could
+  /// (re)start playback — watchdog, auto-skip, expiry refresh, in-flight load.
+  bool _suspended = false;
+
+  /// Whether [suspend] interrupted an active or loading stream, so [resume]
+  /// knows whether to restart it.
+  bool _resumeOnReturn = false;
+
   StreamSubscription<bool>? _playingSubscription;
   StreamSubscription<bool>? _bufferingSubscription;
   StreamSubscription<String>? _errorSubscription;
@@ -133,7 +138,12 @@ class PlaybackSession extends ChangeNotifier {
         (player.state.playing || player.state.buffering)) {
       return;
     }
-    if (resetSkipBudget) _autoSkipCount = 0;
+    if (resetSkipBudget) {
+      _autoSkipCount = 0;
+      if (channel.url != _currentChannel.url) {
+        _previousChannel = _currentChannel;
+      }
+    }
     _channelDidPlay = false;
     _reResolveCount = 0;
     _currentChannel = channel;
@@ -162,9 +172,35 @@ class PlaybackSession extends ChangeNotifier {
     );
   }
 
+  /// Jumps back to the previous channel. No-op until the user has changed
+  /// channel at least once.
+  void recall() {
+    final prev = _previousChannel;
+    if (prev != null) open(prev);
+  }
+
   /// Re-resolves (if needed) and re-opens the current channel. Used for
   /// manual retry (OK on the error screen) and app-resume-after-pause.
   Future<void> retry() => _load();
+
+  /// App went to background: stop the stream outright (live TV has nothing
+  /// to resume from) and cancel everything that could restart it.
+  void suspend() {
+    if (_suspended) return;
+    _suspended = true;
+    _resumeOnReturn = _error == null;
+    _loadGeneration++; // supersedes any in-flight _load
+    _loadWatchdog?.cancel();
+    _expiryTimer?.cancel();
+    player.stop();
+  }
+
+  /// App back in foreground: reload the channel if [suspend] interrupted it.
+  void resume() {
+    if (!_suspended) return;
+    _suspended = false;
+    if (_resumeOnReturn) _load();
+  }
 
   /// Patches [updated] in as the current channel if it's the one on air —
   /// used by the screen after an out-of-band change (e.g. favourite toggle).
@@ -179,6 +215,7 @@ class PlaybackSession extends ChangeNotifier {
   /// guards every async suspension point so a superseded call can't clobber
   /// the stream a newer call already opened.
   Future<void> _load() async {
+    if (_suspended) return;
     final gen = ++_loadGeneration;
     _markedWatched = false;
     _expiryTimer?.cancel();
@@ -193,37 +230,24 @@ class PlaybackSession extends ChangeNotifier {
     final channel = _currentChannel;
     final reference = channel.url;
     final String playable;
-    Map<String, String>? headers;
     try {
       if (StreamResolver.isResolvable(reference)) {
         final resolved = await StreamResolver.resolve(reference);
         if (_disposed || gen != _loadGeneration) return;
         playable = resolved.url;
-        headers = resolved.httpHeaders;
         _scheduleExpiryRefresh(resolved.expiresAt);
-        final clearKeys = resolved.drmClearKeys;
-        if (clearKeys != null) await applyClearKeys(player, clearKeys);
-        // Adopt a better display name if the resolver discovered one
-        // (repository owns the placeholder-name policy).
-        final renamed = _repository.adoptResolvedName(
-          channel,
-          resolved.channelName,
-        );
-        if (renamed != null) {
-          _currentChannel = renamed;
-          notifyListeners();
-          onChannelRenamed?.call(renamed);
-        }
       } else {
         playable = reference;
       }
-    } catch (_) {
-      if (!_disposed && gen == _loadGeneration) _handleStreamFailure();
+    } catch (e) {
+      if (!_disposed && gen == _loadGeneration) {
+        _handleStreamFailure('resolve failed: $e');
+      }
       return;
     }
     if (_disposed || gen != _loadGeneration) return;
     drift.start(() => player.state.position);
-    await player.open(Media(playable, httpHeaders: headers), play: true);
+    await player.open(Media(playable), play: true);
     // dispose() may have run while the above await was suspended — in that
     // case the player itself is already destroyed, so calling stop() on it
     // would throw. Only a superseded (but still-alive) session needs stop().
@@ -245,7 +269,7 @@ class PlaybackSession extends ChangeNotifier {
         .difference(DateTime.now());
     if (lead <= Duration.zero) return;
     _expiryTimer = Timer(lead, () {
-      if (_disposed) return;
+      if (_disposed || _suspended) return;
       if (player.state.playing || player.state.buffering) _load();
     });
   }
@@ -253,8 +277,10 @@ class PlaybackSession extends ChangeNotifier {
   void _startWatchdog() {
     _loadWatchdog?.cancel();
     _loadWatchdog = Timer(_streamTimeout, () {
-      if (!_disposed && (!player.state.playing || player.state.buffering)) {
-        _handleStreamFailure();
+      if (!_disposed &&
+          !_suspended &&
+          (!player.state.playing || player.state.buffering)) {
+        _handleStreamFailure('no video after ${_streamTimeout.inSeconds}s');
       }
     });
   }
@@ -262,9 +288,14 @@ class PlaybackSession extends ChangeNotifier {
   /// Called on stream error or 20 s timeout. Acts like the user pressed next:
   /// advances to the next channel in the zap list and shows a brief toast.
   /// Stops after cycling through the whole zap list to avoid infinite loops.
-  void _handleStreamFailure() {
-    if (_disposed || (player.state.playing && !player.state.buffering)) return;
+  void _handleStreamFailure(String reason) {
+    if (_disposed ||
+        _suspended ||
+        (player.state.playing && !player.state.buffering)) {
+      return;
+    }
     _loadWatchdog?.cancel();
+    ErrorLog.instance.record('Stream ${_currentChannel.name} failed', reason);
 
     // Channel was playing then dropped → likely token expiry the proactive timer
     // missed (e.g. app was backgrounded over the expiry window). One silent retry.
@@ -274,6 +305,13 @@ class PlaybackSession extends ChangeNotifier {
       _reResolveCount++;
       _load();
       return;
+    }
+
+    // Count it against the channel only when it's the first failure in a
+    // chain: a run of consecutive failures usually means the network is
+    // down, not that every channel in the list is dead.
+    if (!_channelDidPlay && _autoSkipCount == 0) {
+      _repository.recordChannelFailure(_currentChannel);
     }
 
     final zapList = zapListProvider();

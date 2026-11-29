@@ -8,14 +8,8 @@ void main() {
     });
 
     test('isResolvable is true for each known scheme', () {
-      expect(StreamResolver.isResolvable('tflix://a/match_1'), true);
       expect(StreamResolver.isResolvable('iptvidn://SLUG'), true);
-      expect(
-        StreamResolver.isResolvable(
-          'https://streamcrichd.com/update/fetch.php?hd=1',
-        ),
-        true,
-      );
+      expect(StreamResolver.isResolvable('lantv://BTV'), true);
     });
 
     // resolve() must never silently misroute an unresolvable reference to

@@ -10,7 +10,7 @@ import 'dart:io';
 ///
 /// Throws [HttpException] unless the status code is 200, or is in
 /// [extraOkStatuses] (some endpoints return a non-200 status while still
-/// serving the HTML we need to scrape — see [StreamcrichdResolver]).
+/// serving the HTML we need to scrape).
 Future<String> httpGetString(
   HttpClient client,
   Uri url, {

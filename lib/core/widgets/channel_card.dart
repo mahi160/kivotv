@@ -22,10 +22,14 @@ class ChannelCard extends StatelessWidget {
     required this.channel,
     required this.onTap,
     this.autofocus = false,
+    this.subtitle,
   });
 
   final Channel channel;
   final VoidCallback onTap;
+
+  /// Second footer line; defaults to the channel's group.
+  final String? subtitle;
 
   /// Grabs D-pad focus on first build (used for the first Home card so the
   /// remote always starts on something the user can press OK on).
@@ -41,7 +45,7 @@ class ChannelCard extends StatelessWidget {
     final text1 = palette.text1;
     final text2 = palette.text2;
     final hairline = palette.border;
-    final group = channel.group;
+    final group = subtitle ?? channel.group;
 
     return FocusableTap(
       autofocus: autofocus,

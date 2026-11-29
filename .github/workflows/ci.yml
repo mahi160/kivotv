@@ -1,0 +1,32 @@
+name: CI
+
+# Analyze + test on every pull request and on pushes to any branch except
+# `prod` (prod runs release.yml, which builds and publishes the APK).
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - prod
+
+jobs:
+  check:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      # Infos (mostly Material deprecations) are reported but don't fail the
+      # build; errors and warnings do.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test

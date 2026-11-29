@@ -7,6 +7,9 @@ import 'package:media_kit/media_kit.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/kivo_logo.dart';
+import 'core/widgets/update_dialog.dart';
+import 'services/app_updater.dart';
+import 'services/error_log.dart';
 import 'providers/bootstrap_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'core/router/app_router.dart';
@@ -17,6 +20,15 @@ void main() async {
   MediaKit.ensureInitialized();
 
   if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    ErrorLog.instance.record('Flutter error', details.exception, details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    ErrorLog.instance.record('Uncaught error', error, stack);
+    return true;
+  };
 
   // Cap the Flutter image cache so channel logos don't exhaust RAM on
   // low-end Android TV boxes (1 GB RAM) that also buffer video.
@@ -38,33 +50,10 @@ class KivoApp extends ConsumerStatefulWidget {
   ConsumerState<KivoApp> createState() => _KivoAppState();
 }
 
-class _KivoAppState extends ConsumerState<KivoApp> with WidgetsBindingObserver {
+class _KivoAppState extends ConsumerState<KivoApp> {
   // Ensures the auto-open navigation fires exactly once per app session,
   // not on every rebuild triggered by theme changes etc.
   bool _autoOpenDone = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    // Skip the tflix scrape when the player is active — it triggers a
-    // network fetch + DB write that contends with live video decode on 1 GB
-    // Android TV SoCs. The 2-min staleness guard prevents storms on
-    // quick player⇄home bounces; the home screen re-scrapes on next open.
-    if (currentRoutePath == AppRoutes.player) return;
-    ref.read(repositoryProvider).refreshTflixMatches();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +66,10 @@ class _KivoAppState extends ConsumerState<KivoApp> with WidgetsBindingObserver {
       _autoOpenDone = true;
       // Defer one frame so the router widget is in the tree, then pass the
       // live BuildContext so navigation uses the mounted navigator.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _autoOpen());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _autoOpen();
+        _checkForUpdate();
+      });
     }
 
     // Map the TV remote SELECT / OK key to ActivateIntent at the app root.
@@ -118,6 +110,18 @@ class _KivoAppState extends ConsumerState<KivoApp> with WidgetsBindingObserver {
         },
       ),
     );
+  }
+
+  Future<void> _checkForUpdate() async {
+    try {
+      final release = await AppUpdater.check();
+      final context = appRouter.routerDelegate.navigatorKey.currentContext;
+      if (release == null || context == null || !context.mounted) return;
+      await showUpdateDialog(context, release);
+    } catch (e) {
+      // Offline or GitHub unreachable — try again next launch.
+      debugPrint('kivo update check failed: $e');
+    }
   }
 
   Future<void> _autoOpen() async {

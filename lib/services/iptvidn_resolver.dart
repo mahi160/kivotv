@@ -17,7 +17,7 @@ class IptvidnResolver {
   static final IptvidnResolver instance = IptvidnResolver._();
 
   static const _scheme = 'iptvidn://';
-  static const _base = 'http://iptvidn.com';
+  static const base = 'http://iptvidn.com';
 
   // Persistent client — reuses the TCP connection to iptvidn.com across
   // consecutive channel switches, avoiding a fresh TCP handshake (~150 ms)
@@ -37,8 +37,8 @@ class IptvidnResolver {
     final slug = reference.substring(_scheme.length);
     final body = await httpGetString(
       _http,
-      Uri.parse('$_base/play.php?stream=$slug'),
-      referer: '$_base/',
+      Uri.parse('$base/play.php?stream=$slug'),
+      referer: '$base/',
     );
     return parsePlayResponse(body);
   }
@@ -67,27 +67,7 @@ class IptvidnResolver {
     // `remote=no_check_ip` param isn't needed on the m3u8 request.
     return ResolvedStream(
       url: '$origin$path?token=$token',
-      expiresAt: _expiryOf(token),
+      expiresAt: flussonicTokenExpiry(token),
     );
-  }
-
-  /// Flussonic token = `...-<expiry_unix>-<start_unix>` (trailing two integer
-  /// fields; leading HMAC segments are hex and never contain dashes, but we
-  /// parse from the right to be format-agnostic).
-  /// Sanity-checks the result: expiry must be in the next 6 h, otherwise
-  /// the field offsets are wrong and we return null so the reactive path
-  /// handles any eventual 403 rather than scheduling a timer at a bad time.
-  static DateTime? _expiryOf(String token) {
-    final parts = token.split('-');
-    if (parts.length < 2) return null;
-    final seconds = int.tryParse(parts[parts.length - 2]);
-    if (seconds == null) return null;
-    final expiry = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-    final now = DateTime.now();
-    if (expiry.isBefore(now) ||
-        expiry.isAfter(now.add(const Duration(hours: 6)))) {
-      return null; // parsed the wrong field; let reactive re-resolve handle it
-    }
-    return expiry;
   }
 }

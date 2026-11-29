@@ -1,7 +1,6 @@
 import 'iptvidn_resolver.dart';
+import 'lantv_resolver.dart';
 import 'resolved_stream.dart';
-import 'streamcrichd_resolver.dart';
-import 'tflix_resolver.dart';
 
 /// Routes a channel reference to the resolver that owns its scheme. Direct
 /// (already-playable) URLs aren't resolvable and are played as-is.
@@ -16,16 +15,12 @@ class StreamResolver {
     Future<ResolvedStream> Function(String reference) resolve,
   })>[
     (
-      isResolvable: TflixResolver.isResolvable,
-      resolve: TflixResolver.instance.resolve,
-    ),
-    (
-      isResolvable: StreamcrichdResolver.isResolvable,
-      resolve: StreamcrichdResolver.instance.resolve,
-    ),
-    (
       isResolvable: IptvidnResolver.isResolvable,
       resolve: IptvidnResolver.instance.resolve,
+    ),
+    (
+      isResolvable: LantvResolver.isResolvable,
+      resolve: LantvResolver.instance.resolve,
     ),
   ];
 

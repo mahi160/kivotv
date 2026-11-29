@@ -39,11 +39,6 @@ abstract final class AppSpacing {
   static const tvRowCardWidth = 220.0;
   static const tvRowCardHeight = 156.0;
 
-  /// Compact Live-match card: small logo + name on a slim single-line tile,
-  /// much shorter than a poster card so the Live row reads as a thin band.
-  static const tvLiveCardWidth = 248.0;
-  static const tvLiveCardHeight = 58.0;
-
   /// Height of the tinted logo band at the top of a channel card.
   static const tvCardLogoBand = 82.0;
 

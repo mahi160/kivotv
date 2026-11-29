@@ -113,6 +113,34 @@ class StreamErrorView extends StatelessWidget {
 //  Auto-skip toast
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Big channel number shown while the user types digits on the remote.
+class ChannelNumberEntry extends StatelessWidget {
+  const ChannelNumberEntry({super.key, required this.digits});
+  final String digits;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xE0111827),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Text(
+        digits,
+        style: const TextStyle(
+          fontFamily: 'Outfit',
+          color: Colors.white,
+          fontSize: 44,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 2,
+        ),
+      ),
+    );
+  }
+}
+
 class AutoSkipToast extends StatelessWidget {
   const AutoSkipToast({super.key, required this.message});
   final String message;

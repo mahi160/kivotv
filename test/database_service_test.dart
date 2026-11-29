@@ -114,6 +114,42 @@ void main() {
       expect(await db.channels(query: ''), isEmpty);
     });
 
+    test('a channel is hidden after 3 failures in a row until reset', () async {
+      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+      await db.replaceChannels(playlistId: a, channels: [_ch('u1'), _ch('u2')]);
+
+      await db.recordChannelFailure('u1');
+      await db.recordChannelFailure('u1');
+      expect(await db.channels(query: ''), hasLength(2));
+
+      await db.recordChannelFailure('u1');
+      final visible = await db.channels(query: '');
+      expect(visible.map((c) => c.url), ['u2']);
+
+      expect(await db.clearChannelFailure('u1'), isTrue);
+      expect(await db.channels(query: ''), hasLength(2));
+      expect(await db.clearChannelFailure('u1'), isFalse);
+
+      for (var i = 0; i < 3; i++) {
+        await db.recordChannelFailure('u2');
+      }
+      await db.clearChannelFailures();
+      expect(await db.channels(query: ''), hasLength(2));
+    });
+
+    test('an unavailable source hides its channels until it recovers', () async {
+      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+      await db.replaceChannels(playlistId: a, channels: [_ch('u1')]);
+
+      await db.setPlaylistAvailable(a, available: false);
+      expect(await db.channels(query: ''), isEmpty);
+      expect(await db.channelsByGroup(), isEmpty);
+      expect((await db.playlists()).single.available, isFalse);
+
+      await db.setPlaylistAvailable(a, available: true);
+      expect(await db.channels(query: ''), hasLength(1));
+    });
+
     test(
       'a playlist dropping a shared URL from its own list does not affect '
       'the other playlist still listing it',

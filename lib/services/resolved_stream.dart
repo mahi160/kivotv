@@ -1,29 +1,30 @@
 /// A currently-playable stream URL produced by a resolver.
 ///
 /// [expiresAt] is the moment a token in the URL expires (null when there's no
-/// parseable expiry). [httpHeaders] are headers the player must send to fetch
-/// the stream (e.g. a User-Agent some CDNs require); null when none are needed.
-/// [drmClearKeys] carries ClearKey DRM credentials (kid → key, hex) when the
-/// stream uses MPEG-DASH CENC with the ClearKey scheme.
+/// parseable expiry).
 class ResolvedStream {
-  const ResolvedStream({
-    required this.url,
-    this.expiresAt,
-    this.httpHeaders,
-    this.channelName,
-    this.drmClearKeys,
-  });
+  const ResolvedStream({required this.url, this.expiresAt});
 
   final String url;
   final DateTime? expiresAt;
-  final Map<String, String>? httpHeaders;
+}
 
-  /// Suggested display name derived during resolution (e.g. from the stream
-  /// fid). Non-null only when the resolver can infer a better name than what
-  /// is stored in the DB.
-  final String? channelName;
-
-  /// ClearKey DRM map: kid (hex) → key (hex). Non-null only for DASH CENC
-  /// streams that embed their decryption key in the player page.
-  final Map<String, String>? drmClearKeys;
+/// Flussonic token = `...-<expiry_unix>-<start_unix>` (trailing two integer
+/// fields; leading HMAC segments are hex and never contain dashes, but we
+/// parse from the right to be format-agnostic).
+/// Sanity-checks the result: expiry must be in the next 6 h, otherwise
+/// the field offsets are wrong and we return null so the reactive path
+/// handles any eventual 403 rather than scheduling a timer at a bad time.
+DateTime? flussonicTokenExpiry(String token) {
+  final parts = token.split('-');
+  if (parts.length < 2) return null;
+  final seconds = int.tryParse(parts[parts.length - 2]);
+  if (seconds == null) return null;
+  final expiry = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  final now = DateTime.now();
+  if (expiry.isBefore(now) ||
+      expiry.isAfter(now.add(const Duration(hours: 6)))) {
+    return null; // parsed the wrong field; let reactive re-resolve handle it
+  }
+  return expiry;
 }

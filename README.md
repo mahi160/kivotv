@@ -15,11 +15,10 @@ curated set of live-TV sources baked in, seeds them on first launch, and keeps
 them fresh in the background — the user's job is to browse, favourite, and
 watch, not manage URLs.
 
-- **Netflix-style home dashboard** — horizontal rows for Live Now, Favourites,
+- **Netflix-style home dashboard** — horizontal rows for Favourites,
   Recently Watched, and the top channel groups by size, all D-pad navigable
   left/right within a row and up/down between rows.
-- **Global search** — debounced, paginated, full-text across every channel
-  and live match.
+- **Global search** — debounced, paginated, full-text across every channel.
 - **Full-screen player** with:
   - auto-skip to the next channel on stream failure (404, refused, stalled
     >20s), with a brief "Skipped · X unavailable" toast, capped at one lap
@@ -30,11 +29,24 @@ watch, not manage URLs.
   - live-edge drift tracking ("12s behind live · Sync") and a manual
     "snap to live" action
   - a slide-in channel sidebar for browsing without leaving the stream
+  - number keys jump to a channel by its position (the "N / total" pill);
+    `0` or the remote's Last key returns to the previous channel
   - per-user audio delay (A/V sync) for TVs/soundbars whose HDMI audio
     pipeline adds latency the player can't otherwise see
 - **Favourites & watch history**, persisted per channel URL.
 - **Per-source toggles** in Settings — disable a noisy source without
-  deleting it; disabled sources vanish from every screen instantly.
+  deleting it; disabled sources vanish from every screen instantly. A source
+  whose last refresh failed is marked *Unavailable* and its channels are
+  hidden until a refresh succeeds.
+- **Dead channels hide themselves** — a channel that fails 3 times in a row
+  (counted only when it's the first failure in a chain, so a network outage
+  doesn't bury everything) is hidden; Settings → Refresh now brings them
+  back for another try.
+- **Local error log** — crashes, stream failures and source refresh errors
+  go to a small rotating file, no network involved:
+  `adb pull /sdcard/Android/data/com.kivo.tv/files/kivo-errors.log`
+- **Stops when you leave** — playback is stopped (not paused) when the app
+  goes to the background and the channel reloads when you come back.
 - **Dark / light theme**, alphabetical-vs-provider-order sort, all persisted.
 - **Built to survive weak hardware**: tuned for 1 GB-RAM Android TV boxes —
   bounded demuxer buffers, MediaCodec direct rendering, capped image cache,
@@ -42,17 +54,15 @@ watch, not manage URLs.
 
 ## Channel sources
 
-Seeded automatically, refreshed on a schedule, individually toggleable in
-Settings:
+Seeded automatically, individually toggleable in Settings. Built-ins are
+refreshed every launch, M3U lists when older than 24 h; Settings → Refresh
+now re-fetches everything:
 
 | Source | What it is | Resolution |
 |---|---|---|
 | **Ultimate IPTV** / **Bengali (IPTV-org)** | Public M3U playlists | Direct — URL is already playable |
-| **TFLIX Live** | Scraped live sports fixtures, re-scraped on app resume (throttled) | `tflix://` — iframe → XOR-decrypted player page → HLS or DRM'd DASH |
-| **FootMad** | An encrypted multi-category sports catalog; each visible category becomes its own toggleable playlist | Direct M3U per category |
-| **IPTV IDN** | A bundled channel list | `iptvidn://` — per-slug Flussonic token, rotates every play |
-| **StreamCricHD** | A numbered channel range | Direct URL → resolver extracts the real HLS host + expiry from the player page |
-| **Local IPTV** | A LAN-only Flussonic panel (10.255.255.50), silently skipped when unreachable | Direct |
+| **Tetrasoft** | A bundled channel list for the iptvidn.com network; unavailable elsewhere | `iptvidn://` — per-slug Flussonic token, rotates every play |
+| **Link3** | A LAN-only "Live TV" panel (172.16.50.5); unavailable off that network | `lantv://` — `token.php` player page → tokenised Flussonic HLS (~3 h) |
 
 A **channel reference** (the stable string stored as a channel's `url`, and
 the key for favourites/history) is either already playable, or a
@@ -90,10 +100,10 @@ lib/
                                 per-section version notifiers the dashboard
                                 watches
     stream_resolver.dart       Dispatch table: reference → owning resolver
-    *_resolver.dart            One resolver per scheme (tflix / iptvidn /
-                                streamcrichd) — pure parsers, unit-tested
-    *_service.dart              One fetch-only service per source (footmad /
-                                tflix / local_iptv / playlist M3U parser)
+    *_resolver.dart            One resolver per scheme (iptvidn / lantv)
+                                — pure parsers, unit-tested
+    *_service.dart              One fetch-only service per source (lantv /
+                                playlist M3U parser)
     player_tuning.dart          libmpv property tuning for low-end Android TV
                                 SoCs (hwdec, cache bounds, A/V sync, DRM keys)
 ```
