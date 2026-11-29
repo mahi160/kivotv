@@ -166,7 +166,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _onSessionChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_session.error != null) _rootFocus.requestFocus();
+    if (_session.error != null) _focus(_rootFocus);
+  }
+
+  /// Timers and session events fire while a dialog (e.g. the update prompt)
+  /// may sit on top; grabbing focus then would strand the dialog's buttons.
+  void _focus(FocusNode node) {
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      node.requestFocus();
+    }
   }
 
   Future<void> _loadPlaylistNames() async {
@@ -262,9 +270,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _showControls() {
     setState(() => _showOverlay = true);
     _scheduleOverlayHide();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _playFocusNode.requestFocus();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus(_playFocusNode));
   }
 
   void _scheduleOverlayHide() {
@@ -273,7 +279,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _hideTimer = Timer(Duration(seconds: delay), () {
       if (mounted && !_showChannelList) {
         setState(() => _showOverlay = false);
-        _rootFocus.requestFocus();
+        _focus(_rootFocus);
       }
     });
   }
