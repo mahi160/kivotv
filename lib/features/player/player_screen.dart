@@ -61,16 +61,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Timer? _digitTimer;
 
   static final _digitKeys = <LogicalKeyboardKey, int>{
-    LogicalKeyboardKey.digit0: 0, LogicalKeyboardKey.numpad0: 0,
-    LogicalKeyboardKey.digit1: 1, LogicalKeyboardKey.numpad1: 1,
-    LogicalKeyboardKey.digit2: 2, LogicalKeyboardKey.numpad2: 2,
-    LogicalKeyboardKey.digit3: 3, LogicalKeyboardKey.numpad3: 3,
-    LogicalKeyboardKey.digit4: 4, LogicalKeyboardKey.numpad4: 4,
-    LogicalKeyboardKey.digit5: 5, LogicalKeyboardKey.numpad5: 5,
-    LogicalKeyboardKey.digit6: 6, LogicalKeyboardKey.numpad6: 6,
-    LogicalKeyboardKey.digit7: 7, LogicalKeyboardKey.numpad7: 7,
-    LogicalKeyboardKey.digit8: 8, LogicalKeyboardKey.numpad8: 8,
-    LogicalKeyboardKey.digit9: 9, LogicalKeyboardKey.numpad9: 9,
+    LogicalKeyboardKey.digit0: 0,
+    LogicalKeyboardKey.numpad0: 0,
+    LogicalKeyboardKey.digit1: 1,
+    LogicalKeyboardKey.numpad1: 1,
+    LogicalKeyboardKey.digit2: 2,
+    LogicalKeyboardKey.numpad2: 2,
+    LogicalKeyboardKey.digit3: 3,
+    LogicalKeyboardKey.numpad3: 3,
+    LogicalKeyboardKey.digit4: 4,
+    LogicalKeyboardKey.numpad4: 4,
+    LogicalKeyboardKey.digit5: 5,
+    LogicalKeyboardKey.numpad5: 5,
+    LogicalKeyboardKey.digit6: 6,
+    LogicalKeyboardKey.numpad6: 6,
+    LogicalKeyboardKey.digit7: 7,
+    LogicalKeyboardKey.numpad7: 7,
+    LogicalKeyboardKey.digit8: 8,
+    LogicalKeyboardKey.numpad8: 8,
+    LogicalKeyboardKey.digit9: 9,
+    LogicalKeyboardKey.numpad9: 9,
   };
 
   // ── subscriptions ──────────────────────────────────────────────────────────
@@ -443,7 +453,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (key == LogicalKeyboardKey.mediaPlay ||
         key == LogicalKeyboardKey.mediaPause ||
-        key == LogicalKeyboardKey.mediaPlayPause) {
+        key == LogicalKeyboardKey.mediaPlayPause ||
+        // Space bar: desktop play/pause convention. Harmless on TV remotes
+        // (they don't send `space`), so this only adds a keyboard shortcut.
+        key == LogicalKeyboardKey.space) {
       _session.player.playOrPause();
       _showControls();
       return KeyEventResult.handled;
@@ -492,7 +505,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 StreamBuilder<bool>(
                   stream: _session.player.stream.buffering,
                   builder: (context, snap) => snap.data == true
-                      ? BufferingIndicator(speedBytesPerSec: _session.bufferSpeed)
+                      ? BufferingIndicator(
+                          speedBytesPerSec: _session.bufferSpeed,
+                        )
                       : const SizedBox.shrink(),
                 ),
 
@@ -529,8 +544,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         onBack: _goHome,
                         onToggleList: _toggleChannelList,
                         playFocusNode: _playFocusNode,
-                        onToggleFavorite: () =>
-                            _toggleFavorite(currentChannel),
+                        onToggleFavorite: () => _toggleFavorite(currentChannel),
                       ),
                     ),
                   ),

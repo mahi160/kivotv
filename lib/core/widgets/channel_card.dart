@@ -54,106 +54,107 @@ class ChannelCard extends StatelessWidget {
         // Single AnimatedContainer handles both scale + decoration so Flutter
         // only schedules one animation ticker and one repaint per focus change.
         return AnimatedContainer(
-            duration: const Duration(milliseconds: 100),
-            curve: Curves.easeOut,
-            transform: Matrix4.diagonal3Values(
-              focused ? 1.03 : 1.0,
-              focused ? 1.03 : 1.0,
-              1.0,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+          transform: Matrix4.diagonal3Values(
+            focused ? 1.03 : 1.0,
+            focused ? 1.03 : 1.0,
+            1.0,
+          ),
+          transformAlignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            border: Border.all(
+              color: focused ? accent : hairline,
+              width: focused ? 2 : 1,
+              strokeAlign: BorderSide.strokeAlignOutside,
             ),
-            transformAlignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: surfaceColor,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              border: Border.all(
-                color: focused ? accent : hairline,
-                width: focused ? 2 : 1,
-                strokeAlign: BorderSide.strokeAlignOutside,
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Logo band ──────────────────────────────────────────────
-                  SizedBox(
-                    height: AppSpacing.tvCardLogoBand,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(
-                          color: swatch.withValues(alpha: isDark ? 0.10 : 0.08),
-                          child: Center(
-                            child: _CardLogo(
-                              logoUrl: channel.logo,
-                              name: channel.name,
-                              swatch: swatch,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── Logo band ──────────────────────────────────────────────
+                SizedBox(
+                  height: AppSpacing.tvCardLogoBand,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: swatch.withValues(alpha: isDark ? 0.10 : 0.08),
+                        child: Center(
+                          child: _CardLogo(
+                            logoUrl: channel.logo,
+                            name: channel.name,
+                            swatch: swatch,
+                          ),
+                        ),
+                      ),
+                      if (channel.isFavorite)
+                        Positioned(
+                          top: 8,
+                          right: 9,
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: const BoxDecoration(
+                              color: Color(0x99000000),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: AppColors.primary(isDark),
                             ),
                           ),
                         ),
-                        if (channel.isFavorite)
-                          Positioned(
-                            top: 8,
-                            right: 9,
-                            child: Container(
-                              padding: const EdgeInsets.all(5),
-                              decoration: const BoxDecoration(
-                                color: Color(0x99000000),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.star_rounded,
-                                size: 16,
-                                color: AppColors.primary(isDark),
-                              ),
-                            ),
+                    ],
+                  ),
+                ),
+
+                // ── Footer: name + group ───────────────────────────────────
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: hairline)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          channel.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            // Slightly brighter on focus in dark mode so the
+                            // selected channel name pops against the navy lift.
+                            color: (focused && isDark) ? Colors.white : text1,
+                            height: 1.2,
                           ),
+                        ),
+                        if (group != null && group.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            group,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(color: text2),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-
-                  // ── Footer: name + group ───────────────────────────────────
-                  Expanded(
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: hairline)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            channel.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              // Slightly brighter on focus in dark mode so the
-                              // selected channel name pops against the navy lift.
-                              color: (focused && isDark) ? Colors.white : text1,
-                              height: 1.2,
-                            ),
-                          ),
-                          if (group != null && group.isNotEmpty) ...[  
-                            const SizedBox(height: 3),
-                            Text(
-                              group,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme
-                                  .bodySmall?.copyWith(color: text2),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
         );
       },
     );

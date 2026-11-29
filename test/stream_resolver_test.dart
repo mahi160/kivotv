@@ -4,7 +4,10 @@ import 'package:kivo/services/stream_resolver.dart';
 void main() {
   group('StreamResolver', () {
     test('isResolvable is false for a direct playable URL', () {
-      expect(StreamResolver.isResolvable('https://example.com/live.m3u8'), false);
+      expect(
+        StreamResolver.isResolvable('https://example.com/live.m3u8'),
+        false,
+      );
     });
 
     test('isResolvable is true for each known scheme', () {

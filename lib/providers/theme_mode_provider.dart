@@ -17,12 +17,13 @@ class ThemeModeNotifier extends PersistedNotifier<ThemeMode> {
   ThemeMode get initialValue => ThemeMode.system;
 
   @override
-  ThemeMode? readSaved(SharedPreferences prefs) => switch (prefs.getString(_key)) {
-    'light' => ThemeMode.light,
-    'dark' => ThemeMode.dark,
-    'system' => ThemeMode.system,
-    _ => null, // nothing saved yet — keep initialValue
-  };
+  ThemeMode? readSaved(SharedPreferences prefs) =>
+      switch (prefs.getString(_key)) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        'system' => ThemeMode.system,
+        _ => null, // nothing saved yet — keep initialValue
+      };
 
   @override
   Future<void> writeSaved(SharedPreferences prefs, ThemeMode value) =>

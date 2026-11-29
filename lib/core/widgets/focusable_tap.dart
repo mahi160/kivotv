@@ -42,6 +42,7 @@ class FocusableTap extends StatefulWidget {
 
 class _FocusableTapState extends State<FocusableTap> {
   bool _focused = false;
+  bool _hovered = false;
   // Guard against queued ensureVisible callbacks firing after focus moved
   // away (fast D-pad presses queue multiple callbacks; cancel on focus loss).
   bool _pendingScroll = false;
@@ -97,9 +98,14 @@ class _FocusableTapState extends State<FocusableTap> {
         return KeyEventResult.ignored;
       },
       // GestureDetector kept for emulator mouse-click testing.
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: widget.builder(context, _focused),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: widget.builder(context, _focused || _hovered),
+        ),
       ),
     );
   }

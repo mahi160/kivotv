@@ -38,19 +38,31 @@ void main() {
 
   group('replaceChannels — last_refreshed_at (AUDIT.md P0-2)', () {
     test('upsertPlaylist alone does not stamp last_refreshed_at', () async {
-      final id = await db.upsertPlaylist(name: 'A', url: 'https://a.example/pl.m3u');
+      final id = await db.upsertPlaylist(
+        name: 'A',
+        url: 'https://a.example/pl.m3u',
+      );
       final playlist = (await db.playlists()).single;
       expect(playlist.id, id);
       expect(playlist.lastRefreshedAt, isNull);
     });
 
-    test('replaceChannels stamps last_refreshed_at even with zero channels', () async {
-      final id = await db.upsertPlaylist(name: 'A', url: 'https://a.example/pl.m3u');
-      await db.replaceChannels(playlistId: id, channels: [_ch('https://a.example/1')]);
+    test(
+      'replaceChannels stamps last_refreshed_at even with zero channels',
+      () async {
+        final id = await db.upsertPlaylist(
+          name: 'A',
+          url: 'https://a.example/pl.m3u',
+        );
+        await db.replaceChannels(
+          playlistId: id,
+          channels: [_ch('https://a.example/1')],
+        );
 
-      final playlist = (await db.playlists()).single;
-      expect(playlist.lastRefreshedAt, isNotNull);
-    });
+        final playlist = (await db.playlists()).single;
+        expect(playlist.lastRefreshedAt, isNotNull);
+      },
+    );
   });
 
   group('replaceChannels — cross-playlist ownership (AUDIT.md P0-3)', () {
@@ -73,32 +85,32 @@ void main() {
 
         final found = await db.channels(query: '');
         expect(found, hasLength(1)); // one metadata row, not two
-        expect(found.single.name, 'From A'); // first owner wins, never reparented
+        expect(
+          found.single.name,
+          'From A',
+        ); // first owner wins, never reparented
         expect(found.single.playlistId, a);
       },
     );
 
-    test(
-      'disabling the metadata owner does not hide a URL another enabled '
-      'playlist also lists',
-      () async {
-        final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
-        final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
-        const sharedUrl = 'https://cdn.example/shared.m3u8';
+    test('disabling the metadata owner does not hide a URL another enabled '
+        'playlist also lists', () async {
+      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+      final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
+      const sharedUrl = 'https://cdn.example/shared.m3u8';
 
-        await db.replaceChannels(playlistId: a, channels: [_ch(sharedUrl)]);
-        await db.replaceChannels(playlistId: b, channels: [_ch(sharedUrl)]);
+      await db.replaceChannels(playlistId: a, channels: [_ch(sharedUrl)]);
+      await db.replaceChannels(playlistId: b, channels: [_ch(sharedUrl)]);
 
-        await db.setPlaylistEnabled(a, enabled: false);
+      await db.setPlaylistEnabled(a, enabled: false);
 
-        final found = await db.channels(query: '');
-        expect(
-          found,
-          hasLength(1),
-          reason: 'B still lists the URL and is enabled, so it must stay visible',
-        );
-      },
-    );
+      final found = await db.channels(query: '');
+      expect(
+        found,
+        hasLength(1),
+        reason: 'B still lists the URL and is enabled, so it must stay visible',
+      );
+    });
 
     test('disabling every playlist that lists a URL hides it', () async {
       final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
@@ -137,47 +149,47 @@ void main() {
       expect(await db.channels(query: ''), hasLength(2));
     });
 
-    test('an unavailable source hides its channels until it recovers', () async {
-      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
-      await db.replaceChannels(playlistId: a, channels: [_ch('u1')]);
-
-      await db.setPlaylistAvailable(a, available: false);
-      expect(await db.channels(query: ''), isEmpty);
-      expect(await db.channelsByGroup(), isEmpty);
-      expect((await db.playlists()).single.available, isFalse);
-
-      await db.setPlaylistAvailable(a, available: true);
-      expect(await db.channels(query: ''), hasLength(1));
-    });
-
     test(
-      'a playlist dropping a shared URL from its own list does not affect '
-      'the other playlist still listing it',
+      'an unavailable source hides its channels until it recovers',
       () async {
         final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
-        final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
-        const sharedUrl = 'https://cdn.example/shared.m3u8';
+        await db.replaceChannels(playlistId: a, channels: [_ch('u1')]);
 
-        await db.replaceChannels(playlistId: a, channels: [_ch(sharedUrl)]);
-        await db.replaceChannels(playlistId: b, channels: [_ch(sharedUrl)]);
+        await db.setPlaylistAvailable(a, available: false);
+        expect(await db.channels(query: ''), isEmpty);
+        expect(await db.channelsByGroup(), isEmpty);
+        expect((await db.playlists()).single.available, isFalse);
 
-        // B's next refresh no longer includes the shared URL.
-        await db.replaceChannels(playlistId: b, channels: const []);
-
-        expect(
-          await db.channels(query: ''),
-          hasLength(1),
-          reason: 'A still lists it and is enabled',
-        );
-
-        await db.setPlaylistEnabled(a, enabled: false);
-        expect(
-          await db.channels(query: ''),
-          isEmpty,
-          reason: 'B no longer lists it, so no enabled playlist does',
-        );
+        await db.setPlaylistAvailable(a, available: true);
+        expect(await db.channels(query: ''), hasLength(1));
       },
     );
+
+    test('a playlist dropping a shared URL from its own list does not affect '
+        'the other playlist still listing it', () async {
+      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+      final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
+      const sharedUrl = 'https://cdn.example/shared.m3u8';
+
+      await db.replaceChannels(playlistId: a, channels: [_ch(sharedUrl)]);
+      await db.replaceChannels(playlistId: b, channels: [_ch(sharedUrl)]);
+
+      // B's next refresh no longer includes the shared URL.
+      await db.replaceChannels(playlistId: b, channels: const []);
+
+      expect(
+        await db.channels(query: ''),
+        hasLength(1),
+        reason: 'A still lists it and is enabled',
+      );
+
+      await db.setPlaylistEnabled(a, enabled: false);
+      expect(
+        await db.channels(query: ''),
+        isEmpty,
+        reason: 'B no longer lists it, so no enabled playlist does',
+      );
+    });
 
     test('unrelated, non-shared channels are unaffected', () async {
       final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
@@ -200,18 +212,30 @@ void main() {
     });
   });
 
-  group('replaceChannels — unchanged rows skip the metadata rewrite (P1-2)', () {
-    test('re-storing identical channels leaves is_favorite untouched', () async {
-      final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
-      const url = 'https://a.example/1';
-      await db.replaceChannels(playlistId: a, channels: [_ch(url, name: 'X')]);
-      await db.setFavorite(url, true);
+  group(
+    'replaceChannels — unchanged rows skip the metadata rewrite (P1-2)',
+    () {
+      test(
+        're-storing identical channels leaves is_favorite untouched',
+        () async {
+          final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+          const url = 'https://a.example/1';
+          await db.replaceChannels(
+            playlistId: a,
+            channels: [_ch(url, name: 'X')],
+          );
+          await db.setFavorite(url, true);
 
-      // Re-run with the exact same channel data.
-      await db.replaceChannels(playlistId: a, channels: [_ch(url, name: 'X')]);
+          // Re-run with the exact same channel data.
+          await db.replaceChannels(
+            playlistId: a,
+            channels: [_ch(url, name: 'X')],
+          );
 
-      final found = await db.channels(query: '');
-      expect(found.single.isFavorite, isTrue);
-    });
-  });
+          final found = await db.channels(query: '');
+          expect(found.single.isFavorite, isTrue);
+        },
+      );
+    },
+  );
 }

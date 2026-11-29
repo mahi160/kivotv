@@ -23,10 +23,8 @@ final _groupsVersionStream = StreamProvider.autoDispose<int>(
       valueNotifierStream(ref, ref.watch(repositoryProvider).groupsVersion),
 );
 final _playlistsVersionStream = StreamProvider.autoDispose<int>(
-  (ref) => valueNotifierStream(
-    ref,
-    ref.watch(repositoryProvider).playlistsVersion,
-  ),
+  (ref) =>
+      valueNotifierStream(ref, ref.watch(repositoryProvider).playlistsVersion),
 );
 
 // ── Section data providers ────────────────────────────────────────────────────
@@ -43,7 +41,9 @@ final recentProvider = FutureProvider.autoDispose<List<Channel>>((ref) async {
   return ref.watch(repositoryProvider).recentlyWatched();
 });
 
-final playlistsProvider = FutureProvider.autoDispose<List<Playlist>>((ref) async {
+final playlistsProvider = FutureProvider.autoDispose<List<Playlist>>((
+  ref,
+) async {
   ref.watch(_playlistsVersionStream);
   return ref.watch(repositoryProvider).playlists();
 });

@@ -30,10 +30,7 @@ abstract final class AppColors {
   // ── Legacy brand names → mapped onto the accent/neutrals so existing
   //    widgets keep compiling while picking up the new look. ─────────────────
   static const oceanDeepBlue = accent;
-  static const warmSandyBeige = accentBright;
   static const goldenDriftwood = accent; // favourite star = accent
-  static const softSeashellPink = accentTint;
-  static const ivoryBreeze = Color(0xFFEDE8DF);
 
   // ── Neutral scale (dark) ───────────────────────────────────────────────────
   /// Deep navy canvas.
@@ -48,14 +45,8 @@ abstract final class AppColors {
   /// Header / top-bar surface.
   static const darkHeader = Color(0xFF09121F);
   static const oceanPrimary = accent;
-  static const oceanBright = accentBright;
-  static const oceanOverlay = Color(0x26E5803A);
 
-  // ── Accent aliases (sandy scale → accent scale) ────────────────────────────
-  static const sandDark = accentDeep;
   static const sandMid = accentBright;
-  static const sandLight = accent;
-  static const sandPale = accentTint;
 
   // ── Dark-mode neutrals ──────────────────────────────────────────────────────
   static const darkBackground = oceanAbyss;
@@ -64,7 +55,6 @@ abstract final class AppColors {
 
   /// Hairline border — subtle navy line.
   static const darkBorder = Color(0xFF162033);
-  static const darkBorderFocused = accent;
   static const darkOnSurface = Color(0xFFEDE8DF);
   static const darkOnSurfaceVariant = Color(0xFF7A8FA0);
 
@@ -80,22 +70,10 @@ abstract final class AppColors {
   // ── Semantic ────────────────────────────────────────────────────────────────
   /// Broadcast-red used for LIVE markers and errors.
   static const error = Color(0xFFE53935);
-  static const errorContainer = Color(0x1FE53935);
   static const success = Color(0xFF34D399);
-  static const successContainer = Color(0x1F34D399);
-  static const warning = Color(0xFFF5B14B);
-  static const warningContainer = Color(0x1FF5B14B);
-
-  /// Pulsing LIVE dot / badge colour.
-  static const live = Color(0xFFE53935);
 
   // ── UI component colours ─────────────────────────────────────────────────────
-  static const logoGradientStart = accent;
-  static const logoGradientEnd = accentBright;
-  static const focusCardStart = accent;
-  static const focusCardEnd = accentDeep;
   static const favActive = accent;
-  static const pinActive = accentBright;
 
   // ── Brightness-aware accent helpers ──────────────────────────────────────────
   // SINGLE source of truth for the accent + focus highlight, so "what is the
@@ -141,12 +119,6 @@ abstract final class AppColors {
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [Color(0xFF0A1120), oceanAbyss],
-  );
-
-  static const settingsGradientDark = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [oceanMid, oceanAbyss],
   );
 
   static const homeGradientLight = RadialGradient(

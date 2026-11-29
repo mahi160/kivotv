@@ -39,10 +39,12 @@ void main() {
     test('returns the tokenised m3u8 and its expiry', () {
       final expiry =
           DateTime.now().add(const Duration(hours: 3)).millisecondsSinceEpoch ~/
-              1000;
-      final url = 'http://172.16.50.5:8080/BTV/index.m3u8'
+          1000;
+      final url =
+          'http://172.16.50.5:8080/BTV/index.m3u8'
           '?token=aaaa-bbbb-$expiry-${expiry - 11100}';
-      final body = '<video id="catalog-source" hidden preload="none">'
+      final body =
+          '<video id="catalog-source" hidden preload="none">'
           '<source src="$url" type="application/x-mpegURL"></video>';
 
       final r = LantvResolver.parsePlayerPage(body);

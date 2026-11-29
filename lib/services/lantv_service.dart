@@ -26,8 +26,7 @@ class LantvService {
   static final _logo = RegExp(r'<img[^>]*\ssrc="([^"]+)"');
 
   Future<List<Channel>> fetchChannels() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final html = await httpGetString(
         client,
@@ -55,15 +54,17 @@ class LantvService {
       if (name == null || stream == null) continue;
       final category = _category.firstMatch(card)?.group(1);
       final logo = _logo.firstMatch(card)?.group(1);
-      channels.add(Channel(
-        id: 'lantv-${Uri.decodeComponent(stream)}',
-        name: name,
-        url: '$scheme$stream',
-        logo: logo == null ? null : base.resolve(logo).toString(),
-        group: category == null || category.isEmpty
-            ? null
-            : category[0].toUpperCase() + category.substring(1),
-      ));
+      channels.add(
+        Channel(
+          id: 'lantv-${Uri.decodeComponent(stream)}',
+          name: name,
+          url: '$scheme$stream',
+          logo: logo == null ? null : base.resolve(logo).toString(),
+          group: category == null || category.isEmpty
+              ? null
+              : category[0].toUpperCase() + category.substring(1),
+        ),
+      );
     }
     return channels;
   }

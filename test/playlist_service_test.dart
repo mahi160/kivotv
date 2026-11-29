@@ -28,33 +28,46 @@ void main() {
       server = null;
     });
 
-    test('two concurrent fetchChannels calls both succeed independently', () async {
-      // The first request holds its response open until the second request
-      // has definitely started, so both are genuinely in-flight at once.
-      final secondRequestStarted = Completer<void>();
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      server!.listen((req) async {
-        if (req.uri.path == '/slow') {
-          await secondRequestStarted.future;
-          req.response.write('#EXTM3U\n#EXTINF:-1,Slow\nhttps://example.com/slow.m3u8\n');
-        } else {
-          if (!secondRequestStarted.isCompleted) secondRequestStarted.complete();
-          req.response.write('#EXTM3U\n#EXTINF:-1,Fast\nhttps://example.com/fast.m3u8\n');
-        }
-        await req.response.close();
-      });
-      final port = server!.port;
+    test(
+      'two concurrent fetchChannels calls both succeed independently',
+      () async {
+        // The first request holds its response open until the second request
+        // has definitely started, so both are genuinely in-flight at once.
+        final secondRequestStarted = Completer<void>();
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server!.listen((req) async {
+          if (req.uri.path == '/slow') {
+            await secondRequestStarted.future;
+            req.response.write(
+              '#EXTM3U\n#EXTINF:-1,Slow\nhttps://example.com/slow.m3u8\n',
+            );
+          } else {
+            if (!secondRequestStarted.isCompleted) {
+              secondRequestStarted.complete();
+            }
+            req.response.write(
+              '#EXTM3U\n#EXTINF:-1,Fast\nhttps://example.com/fast.m3u8\n',
+            );
+          }
+          await req.response.close();
+        });
+        final port = server!.port;
 
-      final results = await Future.wait([
-        PlaylistService.instance.fetchChannels(url: 'http://127.0.0.1:$port/slow'),
-        PlaylistService.instance.fetchChannels(url: 'http://127.0.0.1:$port/fast'),
-      ]);
+        final results = await Future.wait([
+          PlaylistService.instance.fetchChannels(
+            url: 'http://127.0.0.1:$port/slow',
+          ),
+          PlaylistService.instance.fetchChannels(
+            url: 'http://127.0.0.1:$port/fast',
+          ),
+        ]);
 
-      expect(results[0], hasLength(1));
-      expect(results[0].single.name, 'Slow');
-      expect(results[1], hasLength(1));
-      expect(results[1].single.name, 'Fast');
-    });
+        expect(results[0], hasLength(1));
+        expect(results[0].single.name, 'Slow');
+        expect(results[1], hasLength(1));
+        expect(results[1].single.name, 'Fast');
+      },
+    );
   });
 
   test('parseM3u parses channel metadata and urls', () {

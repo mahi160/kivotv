@@ -14,9 +14,9 @@ void main() {
     // accepts it regardless of when the test runs.
     final expiryUnix =
         DateTime.now().add(const Duration(hours: 3)).millisecondsSinceEpoch ~/
-            1000;
+        1000;
     final startUnix = expiryUnix - 10800; // 3 h stream window
-    final token     = 'aaaa-bbbb-$expiryUnix-$startUnix';
+    final token = 'aaaa-bbbb-$expiryUnix-$startUnix';
     final body =
         '<iframe allowfullscreen style="width:100%; height:100%;" '
         'src="http://103.89.248.10:8082/STAR-SPORTS-1/embed.html'

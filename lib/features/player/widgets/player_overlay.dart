@@ -108,21 +108,20 @@ class PlayerOverlay extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (providerName != null) ...
-                        [
-                          const SizedBox(height: 3),
-                          Text(
-                            providerName!,
-                            style: const TextStyle(
-                              fontFamily: 'Outfit',
-                              color: Colors.white54,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w400,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      if (providerName != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          providerName!,
+                          style: const TextStyle(
+                            fontFamily: 'Outfit',
+                            color: Colors.white54,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w400,
                           ),
-                        ],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -372,8 +371,11 @@ class _StreamInfoRow extends StatelessWidget {
       child: Row(
         children: [
           if (playingFor != null) ...[
-            const Icon(Icons.play_circle_outline_rounded,
-                size: 14, color: Colors.white38),
+            const Icon(
+              Icons.play_circle_outline_rounded,
+              size: 14,
+              color: Colors.white38,
+            ),
             const SizedBox(width: 5),
             Text(
               playingFor,
@@ -391,23 +393,26 @@ class _StreamInfoRow extends StatelessWidget {
               builder: (_, focused) => AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 6),
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: focused
                       ? Colors.white.withValues(alpha: 0.15)
                       : Colors.black.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: focused
-                        ? Colors.white54
-                        : Colors.white24,
+                    color: focused ? Colors.white54 : Colors.white24,
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.av_timer_rounded,
-                        size: 14, color: Colors.white54),
+                    const Icon(
+                      Icons.av_timer_rounded,
+                      size: 14,
+                      color: Colors.white54,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       '${math.max(0, driftSec).round()}s behind live',

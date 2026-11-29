@@ -130,7 +130,9 @@ class _KivoAppState extends ConsumerState<KivoApp> {
     // straight into a stream the user may have forgotten about.
     final lastWatched = await ref.read(repositoryProvider).lastWatchedAt();
     if (!mounted || lastWatched == null) return;
-    if (DateTime.now().difference(lastWatched) > const Duration(hours: 24)) return;
+    if (DateTime.now().difference(lastWatched) > const Duration(hours: 24)) {
+      return;
+    }
 
     final recent = await ref.read(repositoryProvider).recentlyWatched();
     if (!mounted || recent.isEmpty) return;

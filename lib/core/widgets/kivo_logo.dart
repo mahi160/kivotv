@@ -30,7 +30,7 @@ class _KivoLogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size sz) {
     final s = sz.width; // square canvas
     final amber = AppColors.accent;
-    final navyCard  = AppColors.oceanDeep;   // #0E1929
+    final navyCard = AppColors.oceanDeep; // #0E1929
     final navyScreen = AppColors.oceanAbyss; // #070D1A
     const steel = Color(0xFF6B8CAE);
 
@@ -45,22 +45,24 @@ class _KivoLogoPainter extends CustomPainter {
     );
 
     // ── TV layout ─────────────────────────────────────────────────────────────
-    final antH  = s * 0.155;
+    final antH = s * 0.155;
     final baseH = s * 0.065;
     final padLR = s * 0.175;
 
-    final tvX   = padLR;
-    final tvY   = s * 0.20 + antH;
-    final tvW   = s - 2 * padLR;
-    final tvH   = s - tvY - baseH - s * 0.06;
-    final tvR   = tvW * 0.17;
-    final bdr   = s * 0.030;
+    final tvX = padLR;
+    final tvY = s * 0.20 + antH;
+    final tvW = s - 2 * padLR;
+    final tvH = s - tvY - baseH - s * 0.06;
+    final tvR = tvW * 0.17;
+    final bdr = s * 0.030;
 
     // Amber TV body
     paint.color = amber;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(tvX, tvY, tvW, tvH), Radius.circular(tvR)),
+        Rect.fromLTWH(tvX, tvY, tvW, tvH),
+        Radius.circular(tvR),
+      ),
       paint,
     );
 
@@ -69,17 +71,18 @@ class _KivoLogoPainter extends CustomPainter {
     final si = bdr;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(tvX+si, tvY+si, tvW-2*si, tvH-2*si),
-        Radius.circular(math.max(2, tvR - si))),
+        Rect.fromLTWH(tvX + si, tvY + si, tvW - 2 * si, tvH - 2 * si),
+        Radius.circular(math.max(2, tvR - si)),
+      ),
       paint,
     );
 
     // ── Antennae ─────────────────────────────────────────────────────────────
     paint
-      ..color       = amber
+      ..color = amber
       ..strokeWidth = bdr * 1.15
-      ..strokeCap   = StrokeCap.round
-      ..style       = PaintingStyle.stroke;
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
 
     final lbx = tvX + tvW * 0.30;
     final rbx = tvX + tvW * 0.70;
@@ -99,14 +102,15 @@ class _KivoLogoPainter extends CustomPainter {
 
     // ── Base bar ──────────────────────────────────────────────────────────────
     paint.style = PaintingStyle.fill;
-    final barW   = tvW * 0.33;
+    final barW = tvW * 0.33;
     final barThk = s * 0.030;
-    final barX   = (s - barW) / 2;
-    final barY   = tvY + tvH + s * 0.018;
+    final barX = (s - barW) / 2;
+    final barY = tvY + tvH + s * 0.018;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(barX, barY, barW, barThk),
-        Radius.circular(barThk / 2)),
+        Radius.circular(barThk / 2),
+      ),
       paint,
     );
 
@@ -117,26 +121,27 @@ class _KivoLogoPainter extends CustomPainter {
     final sh = tvH - 2 * si;
 
     final mark = math.min(sw, sh) * 0.64;
-    final mx   = sx + (sw - mark) / 2 + mark * 0.02;
-    final my   = sy + (sh - mark) / 2;
-    final ms   = mark / 38.0;
-    final mr   = math.max(1.0, 2 * ms);
+    final mx = sx + (sw - mark) / 2 + mark * 0.02;
+    final my = sy + (sh - mark) / 2;
+    final ms = mark / 38.0;
+    final mr = math.max(1.0, 2 * ms);
 
     // Vertical bar — amber
     paint.color = amber;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(mx + 10*ms, my + 10*ms, 4*ms, 18*ms),
-        Radius.circular(mr)),
+        Rect.fromLTWH(mx + 10 * ms, my + 10 * ms, 4 * ms, 18 * ms),
+        Radius.circular(mr),
+      ),
       paint,
     );
 
     // Play triangle — steel blue
     paint.color = steel;
     final path = Path()
-      ..moveTo(mx + 16*ms, my + 10.5*ms)
-      ..lineTo(mx + 29*ms, my + 19.0*ms)
-      ..lineTo(mx + 16*ms, my + 27.5*ms)
+      ..moveTo(mx + 16 * ms, my + 10.5 * ms)
+      ..lineTo(mx + 29 * ms, my + 19.0 * ms)
+      ..lineTo(mx + 16 * ms, my + 27.5 * ms)
       ..close();
     canvas.drawPath(path, paint);
   }

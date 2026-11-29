@@ -10,19 +10,22 @@ class StreamResolver {
   /// One entry per resolver. Adding a resolver means adding one line here —
   /// [isResolvable] and [resolve] both dispatch off this single table so they
   /// can never drift out of sync with each other.
-  static final _resolvers = <({
-    bool Function(String reference) isResolvable,
-    Future<ResolvedStream> Function(String reference) resolve,
-  })>[
-    (
-      isResolvable: IptvidnResolver.isResolvable,
-      resolve: IptvidnResolver.instance.resolve,
-    ),
-    (
-      isResolvable: LantvResolver.isResolvable,
-      resolve: LantvResolver.instance.resolve,
-    ),
-  ];
+  static final _resolvers =
+      <
+        ({
+          bool Function(String reference) isResolvable,
+          Future<ResolvedStream> Function(String reference) resolve,
+        })
+      >[
+        (
+          isResolvable: IptvidnResolver.isResolvable,
+          resolve: IptvidnResolver.instance.resolve,
+        ),
+        (
+          isResolvable: LantvResolver.isResolvable,
+          resolve: LantvResolver.instance.resolve,
+        ),
+      ];
 
   static bool isResolvable(String reference) =>
       _resolvers.any((r) => r.isResolvable(reference));

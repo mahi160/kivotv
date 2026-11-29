@@ -40,7 +40,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _open(Channel channel, [List<Channel> zapChannels = const []]) {
-    context.push(AppRoutes.player, extra: {'channel': channel, 'zapChannels': zapChannels});
+    context.push(
+      AppRoutes.player,
+      extra: {'channel': channel, 'zapChannels': zapChannels},
+    );
   }
 
   @override
@@ -146,7 +149,10 @@ class _DashboardList extends ConsumerWidget {
           onOpen: (ch) => onOpen(ch, const []),
           autofocusFirst: autofocusRecent,
         ),
-        _GroupsSection(onOpen: (ch) => onOpen(ch, const []), autofocusFirst: autofocusGroups),
+        _GroupsSection(
+          onOpen: (ch) => onOpen(ch, const []),
+          autofocusFirst: autofocusGroups,
+        ),
       ],
     );
   }
@@ -401,13 +407,14 @@ class _HomeSkeleton extends StatelessWidget {
                 // perGroupLimit (30) so we never render more skeletons than the
                 // real row would show.
                 const maxSkeletonCards = 30;
-                final count = ((constraints.maxWidth + AppSpacing.tvRowGap) /
-                        (AppSpacing.tvRowCardWidth + AppSpacing.tvRowGap))
-                    .floor()
-                    .clamp(1, maxSkeletonCards);
+                final count =
+                    ((constraints.maxWidth + AppSpacing.tvRowGap) /
+                            (AppSpacing.tvRowCardWidth + AppSpacing.tvRowGap))
+                        .floor()
+                        .clamp(1, maxSkeletonCards);
                 return Row(
                   children: [
-                    for (var j = 0; j < count; j++) ...[  
+                    for (var j = 0; j < count; j++) ...[
                       _SkeletonRect(
                         color: color,
                         width: AppSpacing.tvRowCardWidth,

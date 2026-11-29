@@ -40,8 +40,11 @@ void main() {
     });
 
     test('https:// URL is not built-in', () {
-      const p =
-          Playlist(id: 2, name: 'Remote', url: 'https://example.com/pl.m3u');
+      const p = Playlist(
+        id: 2,
+        name: 'Remote',
+        url: 'https://example.com/pl.m3u',
+      );
       expect(p.isBuiltIn, isFalse);
     });
   });
@@ -65,7 +68,11 @@ void main() {
     test('converts epoch ms to DateTime', () {
       final ts = DateTime(2024, 1, 15, 12, 0).millisecondsSinceEpoch;
       final p = Playlist(
-          id: 1, name: 'X', url: 'https://x.com/p.m3u', lastRefreshedAt: ts);
+        id: 1,
+        name: 'X',
+        url: 'https://x.com/p.m3u',
+        lastRefreshedAt: ts,
+      );
       final dt = p.lastRefreshedDateTime!;
       expect(dt.year, 2024);
       expect(dt.month, 1);

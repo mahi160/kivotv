@@ -90,8 +90,9 @@ class AppUpdater {
     final file = File('$cacheDir/kivo-update.apk');
     final client = HttpClient();
     try {
-      final resp = await (await client.getUrl(Uri.parse(release.apkUrl)))
-          .close();
+      final resp = await (await client.getUrl(
+        Uri.parse(release.apkUrl),
+      )).close();
       if (resp.statusCode != HttpStatus.ok) {
         throw HttpException('HTTP ${resp.statusCode}');
       }

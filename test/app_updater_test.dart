@@ -14,15 +14,15 @@ void main() {
 
   group('AppUpdater.pickRelease', () {
     Map<String, dynamic> release(String tag) => {
-          'tag_name': tag,
-          'assets': [
-            for (final abi in ['arm64-v8a', 'armeabi-v7a'])
-              {
-                'name': 'kivo-${tag.substring(1)}-$abi-release.apk',
-                'browser_download_url': 'https://dl/$abi.apk',
-              },
-          ],
-        };
+      'tag_name': tag,
+      'assets': [
+        for (final abi in ['arm64-v8a', 'armeabi-v7a'])
+          {
+            'name': 'kivo-${tag.substring(1)}-$abi-release.apk',
+            'browser_download_url': 'https://dl/$abi.apk',
+          },
+      ],
+    };
 
     test('picks the asset for the device ABI when newer', () {
       final r = AppUpdater.pickRelease(

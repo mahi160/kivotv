@@ -42,7 +42,6 @@ Future<void> showSettings(BuildContext context) {
   );
 }
 
-
 /// Settings content: a left-edge panel surfacing only settings that map to
 /// real app behaviour — the persisted light/dark theme toggle and About info.
 /// (The mockup's quality / stream-server / notifications rows are omitted: the
@@ -156,12 +155,24 @@ class SettingsPanel extends ConsumerWidget {
                       _SectionLabel('About', color: text2),
                       _InfoRow(
                         label: 'Version',
-                        value: ref.watch(_packageInfoProvider).asData?.value.version ?? '—',
+                        value:
+                            ref
+                                .watch(_packageInfoProvider)
+                                .asData
+                                ?.value
+                                .version ??
+                            '—',
                         palette: palette,
                       ),
                       _InfoRow(
                         label: 'Build',
-                        value: ref.watch(_packageInfoProvider).asData?.value.buildNumber ?? '—',
+                        value:
+                            ref
+                                .watch(_packageInfoProvider)
+                                .asData
+                                ?.value
+                                .buildNumber ??
+                            '—',
                         palette: palette,
                         showDivider: false,
                       ),
@@ -440,7 +451,7 @@ class _AudioDelayRow extends ConsumerWidget {
                   delay == 0
                       ? 'In sync'
                       : '${delay > 0 ? '+' : ''}${delay.toStringAsFixed(1)}s '
-                          '(${delay > 0 ? 'audio delayed' : 'video delayed to match audio'})',
+                            '(${delay > 0 ? 'audio delayed' : 'video delayed to match audio'})',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(
@@ -472,7 +483,11 @@ class _AudioDelayRow extends ConsumerWidget {
 }
 
 class _StepButton extends StatelessWidget {
-  const _StepButton({required this.icon, required this.isDark, required this.onTap});
+  const _StepButton({
+    required this.icon,
+    required this.isDark,
+    required this.onTap,
+  });
   final IconData icon;
   final bool isDark;
   final VoidCallback onTap;
@@ -557,8 +572,8 @@ class _SourcesSection extends ConsumerWidget {
             subtitle: p.enabled && !p.available
                 ? 'Unavailable · channels hidden'
                 : p.isBuiltIn
-                    ? 'Built-in source'
-                    : (Uri.tryParse(p.url)?.host ?? p.url),
+                ? 'Built-in source'
+                : (Uri.tryParse(p.url)?.host ?? p.url),
             isDark: isDark,
             onTap: () => ref
                 .read(repositoryProvider)

@@ -37,9 +37,7 @@ class ChannelListPanel extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [Color(0xF2080D18), Color(0xF5060A14)],
         ),
-        border: Border(
-          left: BorderSide(color: AppColors.darkBorder, width: 1),
-        ),
+        border: Border(left: BorderSide(color: AppColors.darkBorder, width: 1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -279,9 +277,10 @@ class _PlayingDotState extends State<_PlayingDot>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
-    _opacity = Tween<double>(begin: 0.35, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _opacity = Tween<double>(
+      begin: 0.35,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override

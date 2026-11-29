@@ -16,18 +16,25 @@ void main() {
       expect(hsl.saturation, greaterThan(0.4));
     });
 
-    test('there is ONE accent per mode: primary, favourite + focus derive from it', () {
-      // Dark mode: everything is the amber accent.
-      expect(AppColors.oceanPrimary, AppColors.accent);
-      expect(AppColors.favActive, AppColors.accent);
-      expect(AppColors.primary(true), AppColors.accent);
-      expect(HSLColor.fromColor(AppColors.focus(true)).hue,
-          inInclusiveRange(20, 45));
-      // Light mode: everything is the teal accent.
-      expect(AppColors.primary(false), AppColors.lightAccent);
-      expect(HSLColor.fromColor(AppColors.focus(false)).hue,
-          inInclusiveRange(180, 210));
-    });
+    test(
+      'there is ONE accent per mode: primary, favourite + focus derive from it',
+      () {
+        // Dark mode: everything is the amber accent.
+        expect(AppColors.oceanPrimary, AppColors.accent);
+        expect(AppColors.favActive, AppColors.accent);
+        expect(AppColors.primary(true), AppColors.accent);
+        expect(
+          HSLColor.fromColor(AppColors.focus(true)).hue,
+          inInclusiveRange(20, 45),
+        );
+        // Light mode: everything is the teal accent.
+        expect(AppColors.primary(false), AppColors.lightAccent);
+        expect(
+          HSLColor.fromColor(AppColors.focus(false)).hue,
+          inInclusiveRange(180, 210),
+        );
+      },
+    );
 
     test('error is distinctly red', () {
       final hue = HSLColor.fromColor(AppColors.error).hue;
@@ -35,7 +42,10 @@ void main() {
     });
 
     test('success is distinctly green', () {
-      expect(HSLColor.fromColor(AppColors.success).hue, inInclusiveRange(120, 170));
+      expect(
+        HSLColor.fromColor(AppColors.success).hue,
+        inInclusiveRange(120, 170),
+      );
     });
 
     test('canvas is near-black and darker than the card surface', () {

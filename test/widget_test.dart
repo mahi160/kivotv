@@ -6,9 +6,7 @@ import 'package:kivo/main.dart';
 
 void main() {
   testWidgets('shows splash while bootstrapping', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: KivoApp()),
-    );
+    await tester.pumpWidget(const ProviderScope(child: KivoApp()));
 
     // On first pump the bootstrap FutureProvider is loading — splash shown.
     expect(find.byType(LinearProgressIndicator), findsOneWidget);

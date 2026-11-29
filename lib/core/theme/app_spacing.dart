@@ -62,10 +62,4 @@ abstract final class AppSpacing {
 
   // ── Icon sizes ───────────────────────────────────────────────────────────
   static const iconSm = 20.0;
-  static const iconMd = 28.0;
-  static const iconLg = 34.0;
-
-  // ── Logo / brand mark ────────────────────────────────────────────────────
-  static const logoSize = 68.0;
-  static const logoRadius = 22.0;
 }

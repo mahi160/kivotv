@@ -51,6 +51,7 @@ class PlaylistRepository {
   final favVersion = DebouncedVersion();
   final recentVersion = DebouncedVersion();
   final groupsVersion = DebouncedVersion();
+
   /// Bumped whenever the playlist list itself changes (toggle, availability).
   final playlistsVersion = DebouncedVersion();
 
@@ -71,25 +72,28 @@ class PlaylistRepository {
   // M3U sources are fetched by URL. A fetch that throws or returns nothing
   // marks the source unavailable, which hides its channels until it recovers.
 
-  static final _builtinSources = <({
-    String name,
-    String url,
-    bool defaultEnabled,
-    Future<List<Channel>> Function() fetch,
-  })>[
-    (
-      name: 'Tetrasoft',
-      url: 'kivo://iptvidn',
-      defaultEnabled: false,
-      fetch: _fetchTetrasoftChannels,
-    ),
-    (
-      name: 'Link3',
-      url: 'kivo://lantv',
-      defaultEnabled: true,
-      fetch: LantvService.instance.fetchChannels,
-    ),
-  ];
+  static final _builtinSources =
+      <
+        ({
+          String name,
+          String url,
+          bool defaultEnabled,
+          Future<List<Channel>> Function() fetch,
+        })
+      >[
+        (
+          name: 'Tetrasoft',
+          url: 'kivo://iptvidn',
+          defaultEnabled: false,
+          fetch: _fetchTetrasoftChannels,
+        ),
+        (
+          name: 'Link3',
+          url: 'kivo://lantv',
+          defaultEnabled: true,
+          fetch: LantvService.instance.fetchChannels,
+        ),
+      ];
 
   static const _m3uSources = [
     (
@@ -108,8 +112,7 @@ class PlaylistRepository {
   /// Tetrasoft's channel list is bundled, but it only plays on its own
   /// network — probe the server so it's marked unavailable elsewhere.
   static Future<List<Channel>> _fetchTetrasoftChannels() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 6);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final req = await client.getUrl(Uri.parse('${IptvidnResolver.base}/'));
       await (await req.close().timeout(const Duration(seconds: 6))).drain();
@@ -192,8 +195,9 @@ class PlaylistRepository {
       await running;
       if (!force) return;
     }
-    await (_refreshing ??=
-        _refreshAll(force).whenComplete(() => _refreshing = null));
+    await (_refreshing ??= _refreshAll(
+      force,
+    ).whenComplete(() => _refreshing = null));
   }
 
   Future<void> _refreshAll(bool force) async {
@@ -297,7 +301,10 @@ class PlaylistRepository {
 
   /// Toggles a source. Enabling one fetches it right away so its channels
   /// (or its unavailable state) show without waiting for a manual refresh.
-  Future<void> setPlaylistEnabled(int playlistId, {required bool enabled}) async {
+  Future<void> setPlaylistEnabled(
+    int playlistId, {
+    required bool enabled,
+  }) async {
     await _db.setPlaylistEnabled(playlistId, enabled: enabled);
     _bumpAll();
     playlistsVersion.bump();

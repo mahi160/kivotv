@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS recently_watched (
         // UNIQUE and stays that way (one metadata row per URL, owned by
         // whichever playlist first stored it — see replaceChannels), but the
         // *same URL* can legitimately be listed by more than one playlist
-        // (public IPTV lists overlap; FootMad categories can share a feed).
+        // (public IPTV lists overlap).
         // Before this table existed, a channel's visibility was tied only to
         // its single metadata owner's enabled state, so disabling the owner
         // hid the channel even if another enabled playlist also listed it.
@@ -410,7 +410,8 @@ END''';
   Future<int> upsertPlaylist({
     required String name,
     required String url,
-    bool defaultEnabled = true, // only applied on INSERT; existing rows keep their enabled state
+    bool defaultEnabled =
+        true, // only applied on INSERT; existing rows keep their enabled state
   }) async {
     final db = await database;
     await db.insert('playlists', {
@@ -432,24 +433,6 @@ END''';
       limit: 1,
     );
     return rows.single['id'] as int;
-  }
-
-  Future<void> deletePlaylistById(int id) => _deletePlaylist('id', id);
-
-  Future<void> deletePlaylistByUrl(String url) =>
-      _deletePlaylist('url', url);
-
-  /// Deletes the playlist matched by [column] = [value]. Channels *owned* by
-  /// it (see [replaceChannels]) are removed by the ON DELETE CASCADE foreign
-  /// key — including a channel another, still-enabled playlist also lists via
-  /// `channel_playlists`, since that row's metadata has nowhere else to live.
-  /// Not currently reachable from the UI (Settings only ever toggles
-  /// [setPlaylistEnabled]); if a "remove playlist" action is added, ownership
-  /// should be handed to a remaining member of `channel_playlists` before
-  /// this delete runs, instead of losing the row.
-  Future<void> _deletePlaylist(String column, Object value) async {
-    final db = await database;
-    await db.delete('playlists', where: '$column = ?', whereArgs: [value]);
   }
 
   Future<List<Playlist>> playlists() async {
@@ -495,7 +478,12 @@ END''';
         for (final row in existing)
           if (!newUrls.contains(row['url'] as String)) row['url'] as String,
       ];
-      await _deleteStaleUrls(txn, table: 'channels', urlColumn: 'url', staleUrls: toDelete);
+      await _deleteStaleUrls(
+        txn,
+        table: 'channels',
+        urlColumn: 'url',
+        staleUrls: toDelete,
+      );
 
       // This playlist's own channel_playlists membership diffs the same way:
       // drop urls it no longer lists, upsert the rest below.
@@ -531,8 +519,13 @@ END''';
           ' (id, playlist_id, name, url, logo, group_name, search_text, is_favorite)'
           ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           [
-            data['id'], data['playlist_id'], data['name'], data['url'],
-            data['logo'], data['group_name'], data['search_text'],
+            data['id'],
+            data['playlist_id'],
+            data['name'],
+            data['url'],
+            data['logo'],
+            data['group_name'],
+            data['search_text'],
             data['is_favorite'],
           ],
         );
@@ -560,11 +553,18 @@ END''';
           ' AND (id IS NOT ? OR name IS NOT ? OR logo IS NOT ?'
           ' OR group_name IS NOT ? OR search_text IS NOT ?)',
           [
-            data['id'], data['name'],
-            data['logo'], data['group_name'], data['search_text'],
-            data['url'], data['playlist_id'],
-            data['id'], data['name'],
-            data['logo'], data['group_name'], data['search_text'],
+            data['id'],
+            data['name'],
+            data['logo'],
+            data['group_name'],
+            data['search_text'],
+            data['url'],
+            data['playlist_id'],
+            data['id'],
+            data['name'],
+            data['logo'],
+            data['group_name'],
+            data['search_text'],
           ],
         );
         // Step 3: record this playlist's claim on the url regardless of who
@@ -608,7 +608,10 @@ END''';
   }) async {
     const chunkSize = 500;
     for (var i = 0; i < staleUrls.length; i += chunkSize) {
-      final slice = staleUrls.sublist(i, math.min(i + chunkSize, staleUrls.length));
+      final slice = staleUrls.sublist(
+        i,
+        math.min(i + chunkSize, staleUrls.length),
+      );
       final placeholders = List.filled(slice.length, '?').join(',');
       final extra = extraWhere != null ? ' AND $extraWhere' : '';
       await txn.rawDelete(
@@ -619,12 +622,6 @@ END''';
   }
 
   // ── Channels — queries ─────────────────────────────────────────────────────
-
-  Future<int> channelCount() async {
-    final db = await database;
-    final result = await db.rawQuery('SELECT COUNT(*) AS count FROM channels');
-    return Sqflite.firstIntValue(result) ?? 0;
-  }
 
   Future<List<Channel>> channels({
     String query = '',
@@ -670,7 +667,7 @@ END''';
       // sortAlpha: group → name A–Z. Provider order: M3U insertion order (rowid).
       orderBy: sortAlpha
           ? 'group_name IS NULL, group_name COLLATE NOCASE ASC, '
-              'name COLLATE NOCASE ASC'
+                'name COLLATE NOCASE ASC'
           : 'rowid ASC',
       limit: limit,
       offset: offset,
@@ -727,12 +724,11 @@ ORDER  BY $groupExprC COLLATE NOCASE ASC,
     }
 
     // Other pushed last; remainder in the order returned by step 1 (desc count).
-    return (groupMap.entries.toList()
-      ..sort((a, b) {
-        if (a.key == 'Other' && b.key != 'Other') return 1;
-        if (b.key == 'Other' && a.key != 'Other') return -1;
-        return a.key.toLowerCase().compareTo(b.key.toLowerCase());
-      }));
+    return (groupMap.entries.toList()..sort((a, b) {
+      if (a.key == 'Other' && b.key != 'Other') return 1;
+      if (b.key == 'Other' && a.key != 'Other') return -1;
+      return a.key.toLowerCase().compareTo(b.key.toLowerCase());
+    }));
   }
 
   Future<List<Channel>> favoriteChannels({int limit = 100}) async {
@@ -827,9 +823,7 @@ LIMIT  ?
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return DateTime.fromMillisecondsSinceEpoch(
-      rows.first['watched_at'] as int,
-    );
+    return DateTime.fromMillisecondsSinceEpoch(rows.first['watched_at'] as int);
   }
 
   String _escapeLike(String input) => input

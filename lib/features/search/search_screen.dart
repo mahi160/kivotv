@@ -210,7 +210,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final count = _results.length + (_hasMore ? 1 : 0);
     // The same channel name often comes from several sources; show which.
     final sourceNames = {
-      for (final p in ref.watch(playlistsProvider).value ?? const []) p.id: p.name,
+      for (final p in ref.watch(playlistsProvider).value ?? const [])
+        p.id: p.name,
     };
     return GridView.builder(
       controller: _scroll,
@@ -254,4 +255,3 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 }
-
