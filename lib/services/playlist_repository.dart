@@ -46,9 +46,7 @@ class PlaylistRepository {
 
   // ── Granular version notifiers ────────────────────────────────────────────
   //  recentVersion ← markWatched
-  //  favVersion    ← setFavorite, _bumpAll
   //  groupsVersion ← source refreshes, _bumpAll
-  final favVersion = DebouncedVersion();
   final recentVersion = DebouncedVersion();
   final groupsVersion = DebouncedVersion();
 
@@ -247,7 +245,7 @@ class PlaylistRepository {
   Future<List<Channel>> channels({
     String query = '',
     String? group,
-    int limit = 100,
+    int? limit = 100,
     int offset = 0,
     bool sortAlpha = true,
   }) {
@@ -260,11 +258,6 @@ class PlaylistRepository {
     );
   }
 
-  Future<List<MapEntry<String, List<Channel>>>> groupedChannels() =>
-      _db.channelsByGroup();
-
-  Future<List<Channel>> favoriteChannels() => _db.favoriteChannels();
-
   Future<List<Channel>> recentlyWatched() => _db.recentlyWatched();
 
   Future<DateTime?> lastWatchedAt() => _db.lastWatchedAt();
@@ -273,12 +266,8 @@ class PlaylistRepository {
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
-  Future<void> setFavorite(Channel channel, bool favorite) async {
-    await _db.setFavorite(channel.url, favorite);
-    // Favorite state is shown across all sections (star badge on cards), so
-    // we reload everything. setFavorite is a user action — frequency is low.
-    _bumpAll();
-  }
+  Future<void> setFavorite(Channel channel, bool favorite) =>
+      _db.setFavorite(channel.url, favorite);
 
   /// Playback of [channel] failed; it's hidden after
   /// [DatabaseService.deadChannelThreshold] failures in a row.
@@ -314,7 +303,6 @@ class PlaylistRepository {
   }
 
   void _bumpAll() {
-    favVersion.bump();
     recentVersion.bump();
     groupsVersion.bump();
   }

@@ -15,9 +15,9 @@ curated set of live-TV sources baked in, seeds them on first launch, and keeps
 them fresh in the background — the user's job is to browse, favourite, and
 watch, not manage URLs.
 
-- **Netflix-style home dashboard** — horizontal rows for Favourites,
-  Recently Watched, and the top channel groups by size, all D-pad navigable
-  left/right within a row and up/down between rows.
+- **Live TV guide** — press OK on **Watch again** to resume the last station,
+  or browse **Favourites** and **Live channels** directly on Home. Select a
+  group to filter the guide. Back from playback returns to the opening control.
 - **Global search** — debounced, paginated, full-text across every channel.
 - **Full-screen player** with:
   - auto-skip to the next channel on stream failure (404, refused, stalled
@@ -26,10 +26,10 @@ watch, not manage URLs.
   - one silent re-resolve before giving up, in case a mid-watch drop was
     actually a token expiring
   - proactive token refresh scheduled 60s before a resolved stream's expiry
-  - live-edge drift tracking ("12s behind live · Sync") and a manual
-    "snap to live" action
-  - a slide-in channel sidebar for browsing without leaving the stream
-  - number keys jump to a channel by its position (the "N / total" pill);
+  - live-edge drift tracking and a **Go live** button that appears when needed
+  - a slide-in channel picker for browsing without leaving the stream. Press
+    Right while the controls are hidden, or select Channels in the controls.
+  - number keys jump to a channel by its position in the active list;
     `0` or the remote's Last key returns to the previous channel
   - per-user audio delay (A/V sync) for TVs/soundbars whose HDMI audio
     pipeline adds latency the player can't otherwise see
@@ -112,10 +112,9 @@ lib/
 
 - `repositoryProvider` — the single app-wide `PlaylistRepository`.
 - `bootstrapProvider` — one-time DB open + seed; gates the splash screen.
-- `dashboard_provider.dart` — `liveMatchesProvider`, `favoritesProvider`,
-  `recentProvider`, `groupsProvider`, `playlistsProvider`: each bridges one
-  `DebouncedVersion` notifier from the repository so only the section that
-  actually changed re-fetches and rebuilds.
+- `channel_lineup_provider.dart` — the shared, ordered lineup for Home and the
+  player. Favourites and guide groups are derived from that lineup.
+- `dashboard_provider.dart` — watch history and playlist metadata.
 - `sortAlphaProvider`, `audioDelayProvider`, `themeModeProvider` — persisted
   user settings, all built on the shared `PersistedNotifier<T>` base
   (`providers/persisted_notifier.dart`): load-once-from-prefs, write-through

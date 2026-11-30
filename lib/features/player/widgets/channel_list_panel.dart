@@ -6,304 +6,150 @@ import '../../../core/widgets/channel_card.dart';
 import '../../../core/widgets/focusable_tap.dart';
 import '../../../models/channel.dart';
 
-/// Slide-in sidebar showing the current channel list.
 class ChannelListPanel extends StatelessWidget {
   const ChannelListPanel({
     super.key,
     required this.channels,
     required this.currentChannel,
+    required this.initialFocusIndex,
+    required this.loading,
     required this.scrollController,
     required this.onSelectChannel,
     required this.onToggleFavorite,
-    this.onItemFocused,
-    this.currentChannelFocusNode,
+    required this.onItemFocused,
+    required this.initialChannelFocusNode,
+    required this.closeFocusNode,
+    required this.onClose,
   });
 
   final List<Channel> channels;
   final Channel currentChannel;
+  final int initialFocusIndex;
+  final bool loading;
   final ScrollController scrollController;
   final ValueChanged<Channel> onSelectChannel;
   final ValueChanged<Channel> onToggleFavorite;
-  final ValueChanged<int>? onItemFocused;
-  final FocusNode? currentChannelFocusNode;
+  final ValueChanged<int> onItemFocused;
+  final FocusNode initialChannelFocusNode;
+  final FocusNode closeFocusNode;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       width: AppSpacing.tvSidebarWidth,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xF2080D18), Color(0xF5060A14)],
-        ),
-        border: Border(left: BorderSide(color: AppColors.darkBorder, width: 1)),
+        color: AppColors.darkBackground,
+        border: Border(left: BorderSide(color: AppColors.darkBorder)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Header ─────────────────────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.darkBorder)),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.live_tv_rounded,
-                  color: Colors.white54,
-                  size: 17,
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Channels',
-                    style: TextStyle(
-                      fontFamily: 'Outfit',
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${channels.length}',
-                  style: const TextStyle(
-                    fontFamily: 'Outfit',
-                    color: Colors.white38,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── List ───────────────────────────────────────────────────────
-          Expanded(
-            child: channels.isEmpty
-                ? const Center(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.hourglass_empty_rounded,
-                          color: Colors.white24,
-                          size: 32,
-                        ),
-                        SizedBox(height: 10),
+                        Text('Channels', style: theme.textTheme.headlineMedium),
                         Text(
-                          'Loading…',
-                          style: TextStyle(
-                            fontFamily: 'Outfit',
-                            color: Colors.white38,
-                            fontSize: 14,
-                          ),
+                          currentChannel.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),
-                  )
-                : ListView.builder(
-                    controller: scrollController,
-                    itemCount: channels.length,
-                    itemExtent: AppSpacing.tvSidebarTile,
-                    // ignore: deprecated_member_use
-                    cacheExtent: 1200,
-                    itemBuilder: (ctx, index) {
-                      final ch = channels[index];
-                      final isCurrent = ch.url == currentChannel.url;
-                      return _SidebarItem(
-                        channel: ch,
-                        isCurrent: isCurrent,
-                        focusNode: isCurrent ? currentChannelFocusNode : null,
-                        onTap: () => onSelectChannel(ch),
-                        onFavorite: () => onToggleFavorite(ch),
-                        onFocused: () => onItemFocused?.call(index),
-                      );
-                    },
                   ),
-          ),
-
-          // ── Hint ───────────────────────────────────────────────────────
-          const Padding(
-            padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: Text(
-              'MENU key to favourite',
-              style: TextStyle(
-                fontFamily: 'Outfit',
-                color: Colors.white24,
-                fontSize: 11,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Sidebar row ───────────────────────────────────────────────────────────────
-
-class _SidebarItem extends StatelessWidget {
-  const _SidebarItem({
-    required this.channel,
-    required this.isCurrent,
-    required this.onTap,
-    required this.onFavorite,
-    this.focusNode,
-    this.onFocused,
-  });
-
-  final Channel channel;
-  final bool isCurrent;
-  final FocusNode? focusNode;
-  final VoidCallback onTap;
-  final VoidCallback onFavorite;
-  final VoidCallback? onFocused;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      skipTraversal: true,
-      onFocusChange: (focused) {
-        if (focused) onFocused?.call();
-      },
-      child: FocusableTap(
-        focusNode: focusNode,
-        onTap: onTap,
-        onMenu: onFavorite,
-        builder: (_, focused) => AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          decoration: BoxDecoration(
-            color: focused
-                ? Colors.white.withValues(alpha: 0.10)
-                : isCurrent
-                ? AppColors.accentBright.withValues(alpha: 0.08)
-                : Colors.transparent,
-            border: Border(
-              left: BorderSide(
-                color: focused
-                    ? AppColors.accentBright
-                    : isCurrent
-                    ? AppColors.accentBright.withValues(alpha: 0.55)
-                    : Colors.transparent,
-                width: 3,
-              ),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            children: [
-              ChannelAvatar(
-                logoUrl: channel.logo,
-                name: channel.name,
-                size: 36,
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            channel.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'Outfit',
-                              color: Colors.white.withValues(
-                                alpha: isCurrent ? 1.0 : 0.88,
-                              ),
-                              fontSize: 13.5,
-                              fontWeight: isCurrent
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
+                  Semantics(
+                    button: true,
+                    child: FocusableTap(
+                      focusNode: closeFocusNode,
+                      onTap: onClose,
+                      builder: (_, focused) => Container(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          color: focused
+                              ? AppColors.darkOnSurface
+                              : AppColors.darkSurfaceVariant,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        foregroundDecoration: focused
+                            ? BoxDecoration(
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: AppColors.focus(false),
+                                  width: AppSpacing.tvFocusWidth,
+                                ),
+                              )
+                            : null,
+                        child: Text(
+                          'Close',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: focused
+                                ? AppColors.darkBackground
+                                : AppColors.darkOnSurface,
                           ),
                         ),
-                        if (isCurrent) ...[
-                          const SizedBox(width: 6),
-                          const _PlayingDot(),
-                        ],
-                      ],
+                      ),
                     ),
-                    if (channel.group != null && channel.group!.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      _GroupBadge(label: channel.group!),
-                    ],
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: channels.isEmpty
+                  ? Center(
+                      child: Text(
+                        loading
+                            ? 'Loading channels…'
+                            : 'No channels available.',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: scrollController,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                      ),
+                      itemCount: channels.length,
+                      itemExtent: AppSpacing.tvSidebarTile,
+                      itemBuilder: (_, index) {
+                        final channel = channels[index];
+                        return _SidebarRow(
+                          key: ValueKey(channel.url),
+                          channel: channel,
+                          isCurrent: channel.url == currentChannel.url,
+                          focusNode: index == initialFocusIndex
+                              ? initialChannelFocusNode
+                              : null,
+                          onTap: () => onSelectChannel(channel),
+                          onFavourite: () => onToggleFavorite(channel),
+                          onFocused: () => onItemFocused(index),
+                        );
+                      },
+                    ),
+            ),
+            if (channels.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  'OK to watch. Menu to save or remove a favourite.',
+                  style: theme.textTheme.bodyMedium,
                 ),
               ),
-              if (channel.isFavorite)
-                const Padding(
-                  padding: EdgeInsets.only(left: 6),
-                  child: Icon(
-                    Icons.star_rounded,
-                    size: 14,
-                    color: AppColors.sandMid,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Playing dot ───────────────────────────────────────────────────────────────
-
-class _PlayingDot extends StatefulWidget {
-  const _PlayingDot();
-
-  @override
-  State<_PlayingDot> createState() => _PlayingDotState();
-}
-
-class _PlayingDotState extends State<_PlayingDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _opacity;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
-    _opacity = Tween<double>(
-      begin: 0.35,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: Container(
-        width: 7,
-        height: 7,
-        decoration: BoxDecoration(
-          color: AppColors.accentBright,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.accentBright.withValues(alpha: 0.6),
-              blurRadius: 4,
-            ),
           ],
         ),
       ),
@@ -311,28 +157,111 @@ class _PlayingDotState extends State<_PlayingDot>
   }
 }
 
-// ── Group badge ───────────────────────────────────────────────────────────────
+class _SidebarRow extends StatelessWidget {
+  const _SidebarRow({
+    super.key,
+    required this.channel,
+    required this.isCurrent,
+    required this.focusNode,
+    required this.onTap,
+    required this.onFavourite,
+    required this.onFocused,
+  });
 
-class _GroupBadge extends StatelessWidget {
-  const _GroupBadge({required this.label});
-  final String label;
+  final Channel channel;
+  final bool isCurrent;
+  final FocusNode? focusNode;
+  final VoidCallback onTap;
+  final VoidCallback onFavourite;
+  final VoidCallback onFocused;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontFamily: 'Outfit',
-          color: Colors.white38,
-          fontSize: 10.5,
+    final theme = Theme.of(context);
+    final subtitle = isCurrent ? 'Now watching' : channel.group;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused) onFocused();
+      },
+      child: Semantics(
+        button: true,
+        selected: isCurrent,
+        child: FocusableTap(
+          focusNode: focusNode,
+          onTap: onTap,
+          onMenu: onFavourite,
+          builder: (_, focused) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: focused
+                  ? AppColors.darkOnSurface
+                  : isCurrent
+                  ? AppColors.darkSurface
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            ),
+            foregroundDecoration: focused
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(
+                      color: AppColors.focus(false),
+                      width: AppSpacing.tvFocusWidth,
+                    ),
+                  )
+                : null,
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: ChannelAvatar(
+                    logoUrl: channel.logo,
+                    name: channel.name,
+                    size: 34,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        channel.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: focused
+                              ? AppColors.darkBackground
+                              : AppColors.darkOnSurface,
+                        ),
+                      ),
+                      if (subtitle != null && subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: focused
+                                ? AppColors.darkBackground
+                                : AppColors.darkOnSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (channel.isFavorite)
+                  Icon(
+                    Icons.star_rounded,
+                    size: 17,
+                    color: focused
+                        ? AppColors.darkBackground
+                        : AppColors.accent,
+                    semanticLabel: 'Favourite',
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

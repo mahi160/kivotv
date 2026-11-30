@@ -9,10 +9,11 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/back_guard.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_theme.dart';
 import '../../models/channel.dart';
-import '../../providers/repository_provider.dart';
 import '../../providers/audio_delay_provider.dart';
-import '../../providers/sort_provider.dart';
+import '../../providers/channel_lineup_provider.dart';
+import '../../providers/repository_provider.dart';
 import '../../services/player_tuning.dart';
 import 'playback_session.dart';
 import 'widgets/channel_list_panel.dart';
@@ -20,16 +21,12 @@ import 'widgets/player_overlay.dart';
 import 'widgets/player_status_views.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({
-    super.key,
-    required this.channel,
-    this.zapChannels = const [],
-  });
+  const PlayerScreen({super.key, required this.channel, this.favouriteUrls});
 
   final Channel channel;
 
-  /// Channels to zap through with prev/next. Empty = use the full channel list.
-  final List<Channel> zapChannels;
+  /// Null uses the full lineup. A Favourites launch keeps its initial order.
+  final List<String>? favouriteUrls;
 
   @override
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
@@ -43,12 +40,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   late final PlaybackSession _session;
 
   // ── channel state ──────────────────────────────────────────────────────────
-  /// Full channel list — used for the sidebar panel.
-  List<Channel> _channels = const [];
-
-  /// Zap list — used for prev/next and auto-skip.
-  /// Set from [PlayerScreen.zapChannels]; falls back to [_channels] when empty.
-  List<Channel> _zapList = const [];
+  late List<String>? _favouriteUrls = widget.favouriteUrls;
+  bool _savingFavourite = false;
 
   // ── overlay ────────────────────────────────────────────────────────────────
   bool _showOverlay = true;
@@ -93,12 +86,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // ── sidebar scroll + focus tracking ────────────────────────────────────────
   final _sidebarScroll = ScrollController();
   int _sidebarFocusedIndex = -1;
-  final _currentSidebarFocus = FocusNode();
+  int _sidebarTargetIndex = -1;
+  final _sidebarTargetFocus = FocusNode();
+  final _sidebarCloseFocus = FocusNode();
 
   // ── focus ──────────────────────────────────────────────────────────────────
   final _rootFocus = FocusNode();
   final _playFocusNode = FocusNode();
+  final _listFocusNode = FocusNode();
   final _sidebarScopeNode = FocusScopeNode();
+  static final _playerTheme = AppTheme.dark();
 
   // ── back navigation ────────────────────────────────────────────────────────
   // Guards against TV firmware delivering KEYCODE_BACK twice (see BackGuard).
@@ -106,24 +103,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   // ── helpers ────────────────────────────────────────────────────────────────
 
-  /// Channels to zap through: the fixed subset if provided, else all channels.
+  ChannelLineup? get _lineup => ref.read(channelLineupProvider).value;
+
+  List<Channel> get _channels => _lineup?.all ?? const [];
+
   List<Channel> get _effectiveZapList =>
-      _zapList.isNotEmpty ? _zapList : _channels;
-
-  /// Position of the current channel in [_effectiveZapList] (for the number pill and nav).
-  int get _zapIndex => _session.indexIn(_effectiveZapList);
-
-  /// Position of the current channel in [_channels] (for sidebar scroll).
-  int get _sidebarIndex => _session.indexIn(_channels);
-
-  /// Patches [updated] into [_channels] (matched by url). Call inside setState.
-  /// Replaces the list itself (not just the element) so [_channels] is never
-  /// mutated in place while the same instance is held by [ChannelListPanel].
-  void _replaceChannel(Channel updated) {
-    final i = _channels.indexWhere((c) => c.url == updated.url);
-    if (i == -1) return;
-    _channels = List.of(_channels)..[i] = updated;
-  }
+      _lineup?.inOrder(_favouriteUrls) ?? const [];
 
   // ────────────────────────────────────────────────────────────────────────────
 
@@ -133,8 +118,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     WidgetsBinding.instance.addObserver(this);
     WakelockPlus.enable();
 
-    _zapList = List.of(widget.zapChannels);
-
     _session = PlaybackSession(
       repository: ref.read(repositoryProvider),
       initialChannel: widget.channel,
@@ -142,11 +125,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _session.zapListProvider = () => _effectiveZapList;
     _session.addListener(_onSessionChanged);
 
-    _loadChannels();
     _loadPlaylistNames();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      _focus(_playFocusNode);
       await configurePlayerForLiveTv(_session.player);
       await applyAudioDelay(_session.player, ref.read(audioDelayProvider));
       unawaited(observeCacheSpeed(_session.player, _session.bufferSpeed));
@@ -165,8 +148,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// additionally needs a focus jump (the error view isn't itself focusable).
   void _onSessionChanged() {
     if (!mounted) return;
-    setState(() {});
-    if (_session.error != null) _focus(_rootFocus);
+    final hasError = _session.error != null;
+    setState(() {
+      if (hasError) _showChannelList = false;
+    });
+    if (hasError) _focus(_rootFocus);
   }
 
   /// Timers and session events fire while a dialog (e.g. the update prompt)
@@ -201,9 +187,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _digitTimer?.cancel();
     _audioDelaySubscription?.close();
     _sidebarScroll.dispose();
-    _currentSidebarFocus.dispose();
+    _sidebarTargetFocus.dispose();
+    _sidebarCloseFocus.dispose();
     _rootFocus.dispose();
     _playFocusNode.dispose();
+    _listFocusNode.dispose();
     _sidebarScopeNode.dispose();
     _session.removeListener(_onSessionChanged);
     _session.dispose();
@@ -226,28 +214,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
-  // ── channel loading ────────────────────────────────────────────────────────
-
-  Future<void> _loadChannels() async {
-    const pageSize = 2000;
-    var offset = 0;
-    final all = <Channel>[];
-    while (true) {
-      final page = await ref
-          .read(repositoryProvider)
-          .channels(
-            limit: pageSize,
-            offset: offset,
-            sortAlpha: ref.read(sortAlphaProvider),
-          );
-      all.addAll(page);
-      if (!mounted) return;
-      setState(() => _channels = List.of(all));
-      if (page.length < pageSize) break;
-      offset += page.length;
-    }
-  }
-
   // ── playback ───────────────────────────────────────────────────────────────
 
   Future<void> _open(Channel channel, {bool resetSkipBudget = true}) async {
@@ -258,29 +224,53 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // ── favourite ──────────────────────────────────────────────────────────────
 
   Future<void> _toggleFavorite(Channel ch) async {
-    final updated = ch.copyWith(isFavorite: !ch.isFavorite);
-    await ref.read(repositoryProvider).setFavorite(ch, updated.isFavorite);
-    if (!mounted) return;
-    _session.patchChannel(updated);
-    setState(() => _replaceChannel(updated));
+    if (_savingFavourite) return;
+    _savingFavourite = true;
+    try {
+      final updated = await ref
+          .read(channelLineupProvider.notifier)
+          .toggleFavorite(ch);
+      if (mounted) _session.patchChannel(updated);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t update favourites. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      _savingFavourite = false;
+    }
   }
 
   // ── overlay ────────────────────────────────────────────────────────────────
 
   void _showControls() {
-    setState(() => _showOverlay = true);
+    if (_showChannelList) return;
+    // Schedule a frame even when already visible so deferred focus can run.
+    final needsFocus = !_showOverlay || _rootFocus.hasPrimaryFocus;
+    if (!_showOverlay || needsFocus) setState(() => _showOverlay = true);
     _scheduleOverlayHide();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focus(_playFocusNode));
+    if (needsFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_showChannelList &&
+            _digits.isEmpty &&
+            _session.error == null) {
+          _focus(_playFocusNode);
+        }
+      });
+    }
   }
 
   void _scheduleOverlayHide() {
     _hideTimer?.cancel();
-    final delay = _showChannelList ? 12 : 5;
-    _hideTimer = Timer(Duration(seconds: delay), () {
-      if (mounted && !_showChannelList) {
-        setState(() => _showOverlay = false);
-        _focus(_rootFocus);
-      }
+    if (_showChannelList) return;
+    _hideTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      setState(() => _showOverlay = false);
+      _focus(_rootFocus);
     });
   }
 
@@ -292,41 +282,62 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
-  void _toggleChannelList() {
-    setState(() => _showChannelList = !_showChannelList);
-    if (_showChannelList) {
-      _showControls();
+  void _openChannelList() {
+    final current = _session.indexIn(_channels);
+    setState(() {
+      _showChannelList = true;
+      _sidebarTargetIndex = current >= 0
+          ? current
+          : (_channels.isEmpty ? -1 : 0);
+      _sidebarFocusedIndex = _sidebarTargetIndex;
+    });
+    _hideTimer?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showChannelList) return;
+      if (_sidebarTargetIndex < 0 || !_sidebarScroll.hasClients) {
+        _focus(_sidebarCloseFocus);
+        return;
+      }
+      final offset = _sidebarTargetIndex * AppSpacing.tvSidebarTile - 180;
+      _sidebarScroll.jumpTo(
+        offset.clamp(0.0, _sidebarScroll.position.maxScrollExtent),
+      );
+      // A distant channel is built on the frame after the jump.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _sidebarFocusedIndex = _sidebarIndex.clamp(0, _channels.length - 1);
-        final idx = _sidebarIndex;
-        if (idx >= 0 && _sidebarScroll.hasClients) {
-          const itemH = AppSpacing.tvSidebarTile;
-          _sidebarScroll.jumpTo(
-            ((idx * itemH) - 200).clamp(
-              0,
-              _sidebarScroll.position.maxScrollExtent,
-            ),
-          );
-        }
-        _currentSidebarFocus.requestFocus();
+        if (mounted && _showChannelList) _focus(_sidebarTargetFocus);
       });
-    } else {
-      _scheduleOverlayHide();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _playFocusNode.requestFocus();
-      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+  }
+
+  void _closeChannelList({bool selectedChannel = false}) {
+    setState(() => _showChannelList = false);
+    if (!_showOverlay) {
+      _focus(_rootFocus);
+      return;
     }
+    _scheduleOverlayHide();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_showChannelList && _session.error == null) {
+        _focus(selectedChannel ? _playFocusNode : _listFocusNode);
+      }
+    });
   }
 
   // ── back navigation ────────────────────────────────────────────────────────
 
-  void _goHome() {
+  void _handleBack() {
     if (!mounted || _backGuard.swallow) return;
     _backGuard.arm();
-    // pop() returns to the previous route (home or search), so search results
-    // survive opening and closing a channel.
-    context.pop();
+    if (_showChannelList) {
+      _closeChannelList();
+    } else if (_digits.isNotEmpty) {
+      _digitTimer?.cancel();
+      setState(() => _digits = '');
+      _showControls();
+    } else {
+      context.pop();
+    }
   }
 
   // ── navigation ─────────────────────────────────────────────────────────────
@@ -342,6 +353,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _onDigit(int digit) {
     if (_digits.length >= 4) return;
     setState(() => _digits += '$digit');
+    _focus(_rootFocus);
     _digitTimer?.cancel();
     _digitTimer = Timer(const Duration(seconds: 2), _commitDigits);
   }
@@ -359,6 +371,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } else if (n <= list.length) {
       _open(list[n - 1]);
     }
+    if (_showChannelList) {
+      _focus(_sidebarCloseFocus);
+    } else {
+      _showControls();
+    }
   }
 
   // ── key handling ───────────────────────────────────────────────────────────
@@ -367,35 +384,43 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
 
+    if (key == LogicalKeyboardKey.goBack ||
+        key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.browserBack) {
+      _handleBack();
+      return KeyEventResult.handled;
+    }
+
     if (_showChannelList) {
-      if (key == LogicalKeyboardKey.goBack ||
-          key == LogicalKeyboardKey.escape ||
-          key == LogicalKeyboardKey.arrowLeft) {
-        setState(() => _showChannelList = false);
-        _scheduleOverlayHide();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _playFocusNode.requestFocus();
-        });
+      if (key == LogicalKeyboardKey.arrowLeft) {
+        _closeChannelList();
         return KeyEventResult.handled;
       }
-
-      // Sidebar wrap-around through all channels (sidebar list).
       final isDown =
           key == LogicalKeyboardKey.arrowDown ||
           key == LogicalKeyboardKey.channelDown;
       final isUp =
           key == LogicalKeyboardKey.arrowUp ||
           key == LogicalKeyboardKey.channelUp;
-      if (_channels.isNotEmpty) {
-        // At the list boundary: swallow silently. No wrap-around teleport.
+      if (!_sidebarCloseFocus.hasFocus && _channels.isNotEmpty) {
         if (isDown && _sidebarFocusedIndex >= _channels.length - 1) {
           return KeyEventResult.handled;
         }
         if (isUp && _sidebarFocusedIndex == 0) {
+          _focus(_sidebarCloseFocus);
           return KeyEventResult.handled;
         }
       }
-      if (isDown || isUp) return KeyEventResult.ignored;
+      if (isDown || isUp) {
+        if (key == LogicalKeyboardKey.channelDown ||
+            key == LogicalKeyboardKey.channelUp) {
+          FocusManager.instance.primaryFocus?.focusInDirection(
+            isDown ? TraversalDirection.down : TraversalDirection.up,
+          );
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
     }
 
     final digit = _digitKeys[key];
@@ -409,20 +434,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return KeyEventResult.handled;
     }
 
-    if (key == LogicalKeyboardKey.goBack ||
-        key == LogicalKeyboardKey.escape ||
-        key == LogicalKeyboardKey.browserBack) {
-      // Back cancels a half-typed channel number before it leaves the player.
-      if (_digits.isNotEmpty) {
-        _digitTimer?.cancel();
-        setState(() => _digits = '');
-      } else if (mounted) {
-        _goHome();
-      }
-      return KeyEventResult.handled;
+    // Up/Down browse controls when the deck has focus, and zap when hidden.
+    if (_showOverlay &&
+        !_rootFocus.hasPrimaryFocus &&
+        _session.error == null &&
+        (key == LogicalKeyboardKey.arrowUp ||
+            key == LogicalKeyboardKey.arrowDown)) {
+      _scheduleOverlayHide();
+      return KeyEventResult.ignored;
     }
-
-    // Up → next channel, Down → previous (through the active zap list).
     if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.channelUp) {
       _playNext();
@@ -437,11 +457,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return KeyEventResult.handled;
     }
 
-    if (!_showOverlay &&
-        (key == LogicalKeyboardKey.arrowLeft ||
-            key == LogicalKeyboardKey.arrowRight)) {
-      _showControls();
-      return KeyEventResult.handled;
+    if (!_showOverlay) {
+      if (key == LogicalKeyboardKey.arrowRight && _session.error == null) {
+        _openChannelList();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowLeft) {
+        _showControls();
+        return KeyEventResult.handled;
+      }
     }
 
     if (key == LogicalKeyboardKey.select ||
@@ -481,14 +505,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final currentChannel = _session.currentChannel;
+    final lineup = ref.watch(channelLineupProvider);
+    final playing = _session.currentChannel;
+    final currentChannel = lineup.value?[playing.url] ?? playing;
+    final zapList = _effectiveZapList;
     final error = _session.error;
 
-    return PopScope(
+    final screen = PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (mounted) _goHome();
+        if (!didPop) _handleBack();
       },
       child: Scaffold(
         backgroundColor: Colors.black,
@@ -528,28 +554,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
               // ── Main overlay ──────────────────────────────────────────────
               AnimatedOpacity(
-                opacity: (_showOverlay && error == null) ? 1.0 : 0.0,
+                opacity: _showOverlay && !_showChannelList && error == null
+                    ? 1.0
+                    : 0.0,
                 duration: const Duration(milliseconds: 200),
                 child: ExcludeFocus(
-                  excluding: !_showOverlay || error != null,
+                  excluding: !_showOverlay || _showChannelList || error != null,
                   child: IgnorePointer(
-                    ignoring: !_showOverlay || error != null,
+                    ignoring:
+                        !_showOverlay || _showChannelList || error != null,
                     child: FocusTraversalGroup(
                       child: PlayerOverlay(
                         channel: currentChannel,
                         providerName: _currentProviderName,
-                        channelIndex: _zapIndex,
-                        channelTotal: _effectiveZapList.length,
-                        player: _session.player,
-                        showingList: _showChannelList,
+                        channelIndex: _session.indexIn(zapList),
+                        channelTotal: zapList.length,
+                        playing: _session.player.stream.playing,
+                        initialPlaying: _session.player.state.playing,
+                        onTogglePlayback: _session.player.playOrPause,
                         drift: _session.drift,
                         onSync: () => snapToLiveEdge(_session.player),
                         onPrevious: _playPrevious,
                         onNext: _playNext,
                         onInteraction: _scheduleOverlayHide,
-                        onBack: _goHome,
-                        onToggleList: _toggleChannelList,
+                        onBack: _handleBack,
+                        onToggleList: _openChannelList,
                         playFocusNode: _playFocusNode,
+                        listFocusNode: _listFocusNode,
                         onToggleFavorite: () => _toggleFavorite(currentChannel),
                       ),
                     ),
@@ -558,6 +589,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
 
               // ── Channel list sidebar ──────────────────────────────────────
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _showChannelList ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0x26000000), Color(0x99000000)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut,
@@ -566,24 +610,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 right: _showChannelList ? 0 : -(AppSpacing.tvSidebarWidth + 20),
                 child: ExcludeFocus(
                   excluding: !_showChannelList,
-                  child: FocusScope(
-                    node: _sidebarScopeNode,
-                    child: ChannelListPanel(
-                      channels: _channels,
-                      currentChannel: currentChannel,
-                      scrollController: _sidebarScroll,
-                      onSelectChannel: (ch) {
-                        // Picking from the full sidebar exits the fav-zap context;
-                        // subsequent zapping uses all channels.
-                        setState(() {
-                          _showChannelList = false;
-                          _zapList = const [];
-                        });
-                        _open(ch);
-                      },
-                      onToggleFavorite: _toggleFavorite,
-                      onItemFocused: (i) => _sidebarFocusedIndex = i,
-                      currentChannelFocusNode: _currentSidebarFocus,
+                  child: IgnorePointer(
+                    ignoring: !_showChannelList,
+                    child: FocusScope(
+                      node: _sidebarScopeNode,
+                      child: ChannelListPanel(
+                        channels: _channels,
+                        currentChannel: currentChannel,
+                        initialFocusIndex: _sidebarTargetIndex,
+                        loading: lineup.isLoading && !lineup.hasValue,
+                        scrollController: _sidebarScroll,
+                        onSelectChannel: (ch) {
+                          _favouriteUrls = null;
+                          _closeChannelList(selectedChannel: true);
+                          _open(ch);
+                        },
+                        onToggleFavorite: _toggleFavorite,
+                        onItemFocused: (i) => _sidebarFocusedIndex = i,
+                        initialChannelFocusNode: _sidebarTargetFocus,
+                        closeFocusNode: _sidebarCloseFocus,
+                        onClose: _closeChannelList,
+                      ),
                     ),
                   ),
                 ),
@@ -622,5 +669,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ),
       ),
     );
+    return Theme(data: _playerTheme, child: screen);
   }
 }

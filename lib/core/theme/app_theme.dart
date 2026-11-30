@@ -5,7 +5,7 @@ import 'app_spacing.dart';
 
 /// Central theme factory for Kivo.
 ///
-/// Uses the bundled Outfit font (assets/fonts/) rather than fetching it from
+/// Uses the bundled Inter font (assets/fonts/) rather than fetching it from
 /// the network at runtime, so the UI is pixel-perfect on first launch even
 /// on TVs with slow or no internet connectivity.
 ///
@@ -19,7 +19,7 @@ import 'app_spacing.dart';
 /// themeMode:  ref.watch(themeModeProvider),
 /// ```
 abstract final class AppTheme {
-  static const fontFamily = 'Outfit';
+  static const fontFamily = 'Inter';
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -27,12 +27,20 @@ abstract final class AppTheme {
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final primary = AppColors.primary(isDark);
+    final palette = AppColors.of(isDark);
+    final canvas = isDark
+        ? AppColors.darkBackground
+        : AppColors.lightBackground;
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primary,
       brightness: brightness,
-      surface: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-      onSurface: isDark ? AppColors.darkOnSurface : AppColors.lightOnSurface,
+      surface: palette.surface,
+      onSurface: palette.text1,
+      onSurfaceVariant: palette.text2,
+      surfaceContainerHighest: isDark
+          ? AppColors.darkSurfaceVariant
+          : AppColors.lightSurfaceVariant,
       primary: primary,
       onPrimary: isDark ? AppColors.darkBackground : Colors.white,
       secondary: AppColors.accentBright,
@@ -49,9 +57,7 @@ abstract final class AppTheme {
       fontFamily: fontFamily,
 
       // ── Scaffold ───────────────────────────────────────────────────────
-      scaffoldBackgroundColor: isDark
-          ? AppColors.darkBackground
-          : AppColors.lightBackground,
+      scaffoldBackgroundColor: canvas,
 
       // ── AppBar ─────────────────────────────────────────────────────────
       appBarTheme: AppBarTheme(
@@ -66,8 +72,8 @@ abstract final class AppTheme {
       // ── Elevated buttons ───────────────────────────────────────────────
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: isDark ? AppColors.darkBackground : Colors.white,
+          backgroundColor: palette.text1,
+          foregroundColor: canvas,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: AppSpacing.sm + 4,
@@ -115,7 +121,10 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: BorderSide(color: primary, width: 2),
+          borderSide: BorderSide(
+            color: AppColors.focus(isDark),
+            width: AppSpacing.tvFocusWidth,
+          ),
         ),
         hintStyle: TextStyle(
           color: isDark
@@ -157,7 +166,7 @@ abstract final class AppTheme {
       // ── Progress indicator ─────────────────────────────────────────────
       progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
 
-      // ── Text theme (Outfit, bundled) ───────────────────────────────────
+      // ── Text theme (Inter, bundled) ───────────────────────────────────
       textTheme: _buildTextTheme(isDark),
       primaryTextTheme: _buildTextTheme(isDark),
 
@@ -174,9 +183,8 @@ abstract final class AppTheme {
         ? AppColors.darkOnSurfaceVariant
         : AppColors.lightOnSurfaceVariant;
 
-    // All styles use the bundled Outfit family. FontWeight values must match
-    // the weights declared in pubspec.yaml (400/500/600/700/900).
-    TextStyle outfit({
+    // Match the weights bundled in pubspec.yaml.
+    TextStyle inter({
       required double fontSize,
       required FontWeight fontWeight,
       required Color color,
@@ -192,56 +200,57 @@ abstract final class AppTheme {
     );
 
     return TextTheme(
-      displayLarge: outfit(
-        fontSize: 42,
-        fontWeight: FontWeight.w700,
+      displayLarge: inter(
+        fontSize: 52,
+        fontWeight: FontWeight.w600,
         color: onSurface,
-        letterSpacing: -0.5,
+        letterSpacing: -2.5,
+        height: 1.04,
       ),
-      headlineLarge: outfit(
+      headlineLarge: inter(
         fontSize: 34,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: onSurface,
-        letterSpacing: -0.6,
+        letterSpacing: -1.15,
       ),
-      headlineMedium: outfit(
+      headlineMedium: inter(
         fontSize: 26,
         fontWeight: FontWeight.w600,
         color: onSurface,
         letterSpacing: -0.3,
       ),
-      titleLarge: outfit(
+      titleLarge: inter(
         fontSize: 22,
         fontWeight: FontWeight.w600,
         color: onSurface,
         letterSpacing: -0.3,
       ),
-      titleMedium: outfit(
+      titleMedium: inter(
         fontSize: 19,
         fontWeight: FontWeight.w600,
         color: onSurface,
       ),
-      titleSmall: outfit(
+      titleSmall: inter(
         fontSize: 16,
         fontWeight: FontWeight.w500,
         color: onSurface,
       ),
-      bodyLarge: outfit(
+      bodyLarge: inter(
         fontSize: 18,
         fontWeight: FontWeight.w400,
         color: onSurface,
       ),
-      bodyMedium: outfit(
+      bodyMedium: inter(
         fontSize: 16,
         fontWeight: FontWeight.w400,
         color: onSurfaceVariant,
       ),
-      bodySmall: outfit(
+      bodySmall: inter(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: onSurfaceVariant,
       ),
-      labelLarge: outfit(
+      labelLarge: inter(
         fontSize: 18,
         fontWeight: FontWeight.w600,
         color: onSurface,

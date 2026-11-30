@@ -14,7 +14,7 @@ import '../../providers/sort_provider.dart';
 import '../../providers/theme_mode_provider.dart';
 import '../../providers/repository_provider.dart';
 import 'focusable_tap.dart';
-import 'kivo_logo.dart';
+import 'tv_button.dart';
 
 /// Opens the settings panel as a focus-trapping modal route.
 ///
@@ -58,11 +58,9 @@ class SettingsPanel extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = AppColors.of(isDark);
     final border = palette.border;
-    final text1 = palette.text1;
     final text2 = palette.text2;
     final surface = palette.surface;
-    // TV-first 360px, but never wider than the screen (small phones / landscape).
-    final width = math.min(360.0, MediaQuery.of(context).size.width * 0.88);
+    final width = math.min(460.0, MediaQuery.of(context).size.width * 0.88);
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -85,20 +83,14 @@ class SettingsPanel extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      const KivoLogo(size: 34),
-                      const SizedBox(width: 10),
                       Text(
-                        'kivo',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.6,
-                          color: text1,
-                        ),
+                        'Settings',
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const Spacer(),
-                      _CloseButton(
-                        isDark: isDark,
+                      TvButton(
                         onTap: () => Navigator.of(context).maybePop(),
+                        child: const Text('Close'),
                       ),
                     ],
                   ),
@@ -109,7 +101,7 @@ class SettingsPanel extends ConsumerWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
                     children: [
-                      _SectionLabel('Appearance', color: text2),
+                      _SectionLabel('Preferences', color: text2),
                       _SettingsRow(
                         icon: Icons.dark_mode_rounded,
                         title: 'Dark mode',
@@ -179,62 +171,9 @@ class SettingsPanel extends ConsumerWidget {
                     ],
                   ),
                 ),
-
-                // ── Footer ───────────────────────────────────────────────────────
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: border)),
-                  ),
-                  child: Text(
-                    '© 2026 Kivo TV',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: text2),
-                  ),
-                ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Close button ──────────────────────────────────────────────────────────────
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.isDark, required this.onTap});
-  final bool isDark;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.focus(isDark);
-    final palette = AppColors.of(isDark);
-    final border = palette.border;
-    final text2 = palette.text2;
-    return FocusableTap(
-      onTap: onTap,
-      builder: (_, focused) => AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: focused ? AppColors.focusFill(isDark) : Colors.transparent,
-          border: Border.all(
-            color: focused ? accent : border,
-            width: focused ? 2 : 1,
-          ),
-        ),
-        child: Icon(
-          Icons.close_rounded,
-          size: 18,
-          color: focused ? accent : text2,
         ),
       ),
     );
@@ -253,14 +192,8 @@ class _SectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontFamily: 'Outfit',
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1.6,
-          color: color,
-        ),
+        text,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
       ),
     );
   }
@@ -310,20 +243,12 @@ class _SettingsRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           border: Border.all(
             color: focused ? accent : Colors.transparent,
-            width: 2,
+            width: AppSpacing.tvFocusWidth,
           ),
         ),
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.primarySub(isDark),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 19, color: primary),
-            ),
+            SizedBox(width: 32, child: Icon(icon, size: 22, color: primary)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -331,9 +256,9 @@ class _SettingsRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: text1,
                       fontWeight: FontWeight.w500,
                     ),
@@ -341,7 +266,7 @@ class _SettingsRow extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     subtitle,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(
                       context,
@@ -386,13 +311,6 @@ class _Switch extends StatelessWidget {
           decoration: const BoxDecoration(
             color: Colors.white,
             shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x47000000),
-                blurRadius: 4,
-                offset: Offset(0, 1),
-              ),
-            ],
           ),
         ),
       ),
@@ -425,14 +343,9 @@ class _AudioDelayRow extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.primarySub(isDark),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.graphic_eq_rounded, size: 19, color: primary),
+          SizedBox(
+            width: 32,
+            child: Icon(Icons.graphic_eq_rounded, size: 22, color: primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -509,7 +422,7 @@ class _StepButton extends StatelessWidget {
           color: focused ? AppColors.focusFill(isDark) : Colors.transparent,
           border: Border.all(
             color: focused ? accent : border,
-            width: focused ? 2 : 1,
+            width: focused ? AppSpacing.tvFocusWidth : 1,
           ),
         ),
         child: Icon(icon, size: 16, color: focused ? accent : text2),
@@ -521,23 +434,50 @@ class _StepButton extends StatelessWidget {
 // ── Sources section (isolated ConsumerWidget to prevent rebuild of the
 //    autofocused dark-mode toggle above it) ────────────────────────────────
 
-/// Clears cached logo images before re-fetching so stale art doesn't survive
-/// a playlist refresh. Image-cache purging is UI-layer plumbing, kept out of
-/// [PlaylistRepository] on purpose — see core/image_cache_util.dart.
-Future<void> _refreshNow(WidgetRef ref) async {
-  await clearImageCache();
-  await ref.read(repositoryProvider).refreshAll();
-}
-
-class _SourcesSection extends ConsumerWidget {
+class _SourcesSection extends ConsumerStatefulWidget {
   const _SourcesSection({required this.isDark});
   final bool isDark;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SourcesSection> createState() => _SourcesSectionState();
+}
+
+class _SourcesSectionState extends ConsumerState<_SourcesSection> {
+  bool _refreshing = false;
+  String? _status;
+
+  Future<void> _refreshNow() async {
+    if (_refreshing) return;
+    final repository = ref.read(repositoryProvider);
+    setState(() => _refreshing = true);
+    String status;
+    try {
+      await clearImageCache();
+      await repository.refreshAll();
+      final enabled = (await repository.playlists()).where((p) => p.enabled);
+      final unavailable = enabled.where((p) => !p.available).length;
+      status = enabled.isEmpty
+          ? 'No sources enabled.'
+          : unavailable == 0
+          ? 'Channels refreshed.'
+          : '$unavailable ${unavailable == 1 ? 'source is' : 'sources are'} unavailable.';
+    } catch (_) {
+      status = 'Couldn’t refresh channels. Try again.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _status = status;
+      _refreshing = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
     // .value (not .asData) keeps the previous list while a reload runs —
     // otherwise the rows vanish for a frame and D-pad focus jumps away.
-    final fetching = ref.watch(isFetchingProvider).value ?? false;
+    final isFetching = ref.watch(isFetchingProvider).value ?? false;
+    final fetching = _refreshing || isFetching;
     final playlists = ref.watch(playlistsProvider).value ?? const [];
 
     return Column(
@@ -547,9 +487,9 @@ class _SourcesSection extends ConsumerWidget {
           title: 'Refresh now',
           subtitle: fetching
               ? 'Updating channels…'
-              : 'Re-fetch all enabled sources',
+              : _status ?? 'Update channels from enabled sources',
           isDark: isDark,
-          onTap: fetching ? null : () => _refreshNow(ref),
+          onTap: fetching ? null : _refreshNow,
           trailing: fetching
               ? SizedBox(
                   width: 20,

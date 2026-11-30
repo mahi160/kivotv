@@ -5,19 +5,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/back_guard.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/theme/gradient_background.dart';
-import '../../core/widgets/channel_card.dart';
-import '../../core/widgets/circle_back_button.dart';
+import '../../core/widgets/tv_button.dart';
+import '../../core/widgets/tv_channel_row.dart';
 import '../../models/channel.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/repository_provider.dart';
 import '../../providers/sort_provider.dart';
 
-/// Global search across every channel. Reached from the nav-bar
-/// search button. The field autofocuses (TV leanback IME); D-pad Down from the
-/// field jumps into the results grid.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -29,15 +26,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   static const _pageSize = 60;
 
   final _controller = TextEditingController();
-  final _focus = FocusNode();
+  final _field = FocusNode();
+  final _back = FocusNode();
+  final _pageAction = FocusNode();
+  final _pageResult = FocusNode();
   final _scroll = ScrollController();
-  final List<Channel> _results = [];
+  final _backGuard = BackGuard();
+  final _results = <Channel>[];
 
   String _query = '';
   Timer? _debounce;
   bool _loading = false;
+  bool _failed = false;
   bool _hasMore = false;
-  int _offset = 0;
+  int _generation = 0;
+  int? _pageResultIndex;
 
   @override
   void initState() {
@@ -49,146 +52,185 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
-    _focus.dispose();
+    _field.dispose();
+    _back.dispose();
+    _pageAction.dispose();
+    _pageResult.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _onChanged(String value) {
+    final query = value.trim();
+    if (query == _query) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted) return;
-      setState(() {
-        _query = value.trim();
-        _results.clear();
-        _offset = 0;
-        _hasMore = _query.isNotEmpty;
-        _loading = false;
-      });
-      if (_query.isNotEmpty) _loadNextPage();
+    _generation++;
+    setState(() {
+      _query = query;
+      _results.clear();
+      _pageResultIndex = null;
+      _loading = false;
+      _failed = false;
+      _hasMore = query.isNotEmpty;
     });
+    if (_hasMore) {
+      _debounce = Timer(const Duration(milliseconds: 250), _loadNextPage);
+    }
   }
 
-  // ponytail: LIMIT/OFFSET paging over a table a background refresh may be
-  // mutating concurrently can skip or duplicate a row between pages. Fine for
-  // a TV search box; if it ever matters, switch to keyset pagination (order
-  // by rowid > lastSeenRowid) which is stable under concurrent writes.
+  // ponytail: LIMIT/OFFSET paging can skip rows if a source changes mid-search;
+  // switch to stable cursors if this becomes noticeable while browsing results.
   Future<void> _loadNextPage() async {
-    if (_loading || !_hasMore || _query.isEmpty) return;
-    // Capture before the await — if the user changes the query while we're
-    // fetching, we discard the page instead of mixing it into the new query.
-    final capturedQuery = _query;
-    final capturedOffset = _offset;
+    if (_loading || !_hasMore || (_debounce?.isActive ?? false)) return;
+    final generation = _generation;
     setState(() => _loading = true);
     try {
       final page = await ref
           .read(repositoryProvider)
           .channels(
-            query: capturedQuery,
+            query: _query,
             limit: _pageSize,
-            offset: capturedOffset,
+            offset: _results.length,
             sortAlpha: ref.read(sortAlphaProvider),
           );
-      if (!mounted) return;
-      if (_query != capturedQuery || _offset != capturedOffset) {
-        // Stale result — query or pagination changed while we were fetching.
-        setState(() => _loading = false);
-        return;
-      }
+      if (!mounted || generation != _generation) return;
+      final moveFocus = _pageAction.hasPrimaryFocus;
       setState(() {
+        if (moveFocus) {
+          _pageResultIndex = page.isNotEmpty
+              ? _results.length
+              : _results.isNotEmpty
+              ? _results.length - 1
+              : null;
+        }
         _results.addAll(page);
-        _offset += page.length;
         _hasMore = page.length == _pageSize;
         _loading = false;
+        _failed = false;
       });
+      if (moveFocus) _focusPageResult(generation);
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
   void _onScroll() {
-    final pos = _scroll.position;
-    if (pos.pixels >= pos.maxScrollExtent - 600) _loadNextPage();
+    if (!_failed && _scroll.position.extentAfter < 240) _loadNextPage();
   }
 
-  void _open(Channel c) =>
-      context.push(AppRoutes.player, extra: {'channel': c});
+  void _focusPageResult(int generation) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          generation != _generation ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final target = _pageResult.context;
+      if (target != null && _pageResult.parent != null) {
+        _pageResult.requestFocus();
+        Scrollable.ensureVisible(target);
+      } else if (_pageAction.parent == null) {
+        _field.requestFocus();
+      }
+    });
+  }
+
+  Future<void> _open(Channel channel) async {
+    final opener = FocusManager.instance.primaryFocus;
+    await context.push<void>(AppRoutes.player, extra: PlaybackRequest(channel));
+    if (!mounted) return;
+    _backGuard.arm();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      (opener?.parent != null ? opener : _back)?.requestFocus();
+    });
+  }
 
   void _goBack() {
-    if (_focus.hasFocus) {
-      _focus.unfocus();
+    if (_field.hasFocus) {
+      _back.requestFocus();
       return;
     }
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/');
+      context.go(AppRoutes.home);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        _goBack();
+        if (!didPop && !_backGuard.swallow) _goBack();
       },
       child: Scaffold(
-        body: GradientBackground(
-          variant: GradientVariant.list,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.tvEdgeSm,
-              AppSpacing.md,
-              AppSpacing.tvEdgeSm,
-              AppSpacing.sm,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 880),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.tvEdgeSm,
+                  AppSpacing.md,
+                  AppSpacing.tvEdgeSm,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    CircleBackButton(onTap: _goBack),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: (_, e) {
-                          if (e is! KeyDownEvent) return KeyEventResult.ignored;
-                          final k = e.logicalKey;
-                          // ↓ moves focus into the results grid.
-                          if (k == LogicalKeyboardKey.arrowDown) {
-                            FocusScope.of(context).nextFocus();
-                            return KeyEventResult.handled;
-                          }
-                          // Consume ↑ ← → so the TV focus system can’t steal
-                          // focus away from the field and dismiss the keyboard.
-                          if (k == LogicalKeyboardKey.arrowUp ||
-                              k == LogicalKeyboardKey.arrowLeft ||
-                              k == LogicalKeyboardKey.arrowRight) {
-                            return KeyEventResult.handled;
-                          }
+                    Row(
+                      children: [
+                        TvButton(
+                          focusNode: _back,
+                          onTap: _goBack,
+                          child: const Text('Back'),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Text(
+                          'Find a channel',
+                          style: theme.textTheme.headlineLarge,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (_, event) {
+                        if (event is! KeyDownEvent) {
                           return KeyEventResult.ignored;
-                        },
-                        child: TextField(
-                          controller: _controller,
-                          focusNode: _focus,
-                          autofocus: true,
-                          onChanged: _onChanged,
-                          style: Theme.of(context).textTheme.titleMedium,
-                          decoration: const InputDecoration(
-                            filled: true,
-                            hintText: 'Search channels…',
-                            prefixIcon: Icon(Icons.search_rounded, size: 24),
-                          ),
+                        }
+                        if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+                            _field.focusInDirection(TraversalDirection.down)) {
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _field,
+                        autofocus: true,
+                        onChanged: _onChanged,
+                        style: theme.textTheme.titleMedium,
+                        decoration: const InputDecoration(
+                          labelText: 'Channel name',
+                          hintText: 'For example, Star Sports',
+                          prefixIcon: Icon(Icons.search_rounded),
                         ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    Expanded(child: _buildResults()),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Expanded(child: _buildResults()),
-              ],
+              ),
             ),
           ),
         ),
@@ -196,60 +238,68 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  Widget _status(String message) => Align(
+    alignment: Alignment.topLeft,
+    child: Text(message, style: Theme.of(context).textTheme.bodyLarge),
+  );
+
+  Widget _pageButton(String label) => TvButton(
+    key: const ValueKey('search-page-action'),
+    focusNode: _pageAction,
+    onTap: _loadNextPage,
+    child: Text(label),
+  );
+
   Widget _buildResults() {
-    final t = Theme.of(context).textTheme.titleLarge;
-    if (_query.isEmpty) {
-      return Center(child: Text('Type to search', style: t));
-    }
-    if (_results.isEmpty && _loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (_query.isEmpty) return _status('Type a channel name to search.');
     if (_results.isEmpty) {
-      return Center(child: Text('No results for “$_query”', style: t));
+      if (_failed) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _status(
+              _loading ? 'Searching…' : 'Search couldn’t load. Try again.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _pageButton(_loading ? 'Retrying…' : 'Retry search'),
+          ],
+        );
+      }
+      return _status(
+        _hasMore
+            ? 'Searching…'
+            : 'No channels found for “$_query”. Try a different name.',
+      );
     }
-    final count = _results.length + (_hasMore ? 1 : 0);
-    // The same channel name often comes from several sources; show which.
     final sourceNames = {
       for (final p in ref.watch(playlistsProvider).value ?? const [])
         p.id: p.name,
     };
-    return GridView.builder(
+    return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.xxl,
-      ),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: AppSpacing.tvGridCardMaxExtent,
-        crossAxisSpacing: AppSpacing.md,
-        mainAxisSpacing: AppSpacing.md,
-        mainAxisExtent: AppSpacing.tvGridCardExtent,
-      ),
-      itemCount: count,
-      itemBuilder: (ctx, i) {
-        if (i >= _results.length) {
-          return const Center(
-            child: SizedBox(
-              width: 32,
-              height: 32,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      itemCount: _results.length + (_hasMore ? 1 : 0),
+      itemBuilder: (_, index) {
+        if (index == _results.length) {
+          return _pageButton(
+            _loading
+                ? 'Loading more channels…'
+                : _failed
+                ? 'Retry loading more'
+                : 'More channels',
           );
         }
-        final c = _results[i];
-        final source = sourceNames[c.playlistId];
-        final group = c.group;
-        return ChannelCard(
-          key: ValueKey(c.url),
-          channel: c,
-          subtitle: [
-            if (group != null && group.isNotEmpty) group,
-            ?source,
-          ].join(' · '),
-          autofocus: i == 0,
-          onTap: () => _open(c),
+        final channel = _results[index];
+        final details = [
+          if (channel.group case final group? when group.isNotEmpty) group,
+          ?sourceNames[channel.playlistId],
+        ];
+        return TvChannelRow(
+          key: ValueKey(channel.url),
+          channel: channel,
+          focusNode: index == _pageResultIndex ? _pageResult : null,
+          subtitle: details.isEmpty ? null : details.join(' · '),
+          onOpen: () => _open(channel),
         );
       },
     );

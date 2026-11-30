@@ -1,128 +1,43 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import 'focusable_tap.dart';
 import 'kivo_logo.dart';
+import 'tv_button.dart';
 
-/// Persistent top bar. With the Netflix-style single-screen Home there's no
-/// destination switching, so the bar is just: settings hamburger + brand.
 class AppNavBar extends StatelessWidget {
   const AppNavBar({
     super.key,
+    required this.searchFocusNode,
+    required this.settingsFocusNode,
     required this.onOpenMenu,
     required this.onSearch,
   });
 
+  final FocusNode searchFocusNode;
+  final FocusNode settingsFocusNode;
   final VoidCallback onOpenMenu;
   final VoidCallback onSearch;
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return SizedBox(
-      height: AppSpacing.tvHeaderHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _CircleNavButton(
-            icon: Icons.menu_rounded,
-            tooltip: 'Settings',
-            bordered: false,
-            onTap: onOpenMenu,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          const _LogoMark(),
-          const SizedBox(width: 10),
-          Text(
-            'kivo',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.8,
-              color: isDark
-                  ? AppColors.darkOnSurface
-                  : AppColors.lightOnSurface,
-            ),
-          ),
-          const Spacer(),
-          _CircleNavButton(
-            icon: Icons.search_rounded,
-            tooltip: 'Search',
-            bordered: true,
-            onTap: onSearch,
-          ),
-        ],
+  Widget build(BuildContext context) => Row(
+    children: [
+      const KivoLogo(size: 36),
+      const SizedBox(width: AppSpacing.xs),
+      Text('Kivo', style: Theme.of(context).textTheme.headlineMedium),
+      const Spacer(),
+      TvButton(
+        navigation: true,
+        focusNode: searchFocusNode,
+        onTap: onSearch,
+        child: const Text('Search'),
       ),
-    );
-  }
-}
-
-// ── Logo mark ─────────────────────────────────────────────────────────────────
-
-class _LogoMark extends StatelessWidget {
-  const _LogoMark();
-
-  @override
-  Widget build(BuildContext context) {
-    return const KivoLogo(size: 34);
-  }
-}
-
-// ── Circular nav button (settings hamburger) ────────────────────────────────────
-
-class _CircleNavButton extends StatelessWidget {
-  const _CircleNavButton({
-    required this.icon,
-    required this.tooltip,
-    required this.bordered,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final bool bordered;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = AppColors.focus(isDark);
-    final onVariant = isDark
-        ? AppColors.darkOnSurfaceVariant
-        : AppColors.lightOnSurfaceVariant;
-
-    return Semantics(
-      label: tooltip,
-      button: true,
-      child: FocusableTap(
-        onTap: onTap,
-        builder: (_, focused) => AnimatedContainer(
-          duration: const Duration(milliseconds: 110),
-          curve: Curves.easeOut,
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: focused ? AppColors.focusFill(isDark) : Colors.transparent,
-            border: Border.all(
-              color: focused
-                  ? accent
-                  : bordered
-                  ? (isDark ? AppColors.darkBorder : AppColors.lightBorder)
-                  : Colors.transparent,
-              width: focused ? 2 : 1,
-            ),
-            boxShadow: null,
-          ),
-          child: Icon(
-            icon,
-            size: AppSpacing.iconSm + 2,
-            color: focused ? accent : onVariant,
-          ),
-        ),
+      const SizedBox(width: AppSpacing.xs),
+      TvButton(
+        navigation: true,
+        focusNode: settingsFocusNode,
+        onTap: onOpenMenu,
+        child: const Text('Settings'),
       ),
-    );
-  }
+    ],
+  );
 }

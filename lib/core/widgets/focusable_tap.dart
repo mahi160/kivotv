@@ -8,13 +8,6 @@ import 'package:flutter/services.dart';
 ///
 /// Mouse clicks (emulator) are also handled via [GestureDetector].
 /// Long-press is intentionally removed — TV remotes cannot hold a button.
-///
-/// Used by:
-/// - [ChannelCard]
-/// - [_CircleNavButton] in `app_nav_bar.dart`
-/// - [CtrlBtn]          in `player/widgets/ctrl_btn.dart`
-/// - [IconAction]       in `player/widgets/icon_action.dart`
-/// - [_SidebarItem]     in `player/widgets/channel_list_panel.dart`
 class FocusableTap extends StatefulWidget {
   const FocusableTap({
     super.key,

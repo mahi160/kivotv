@@ -11,6 +11,13 @@ abstract final class AppRoutes {
   static const player = '/player';
 }
 
+class PlaybackRequest {
+  const PlaybackRequest(this.channel, {this.favouriteUrls});
+
+  final Channel channel;
+  final List<String>? favouriteUrls;
+}
+
 final appRouter = GoRouter(
   initialLocation: AppRoutes.home,
   routes: [
@@ -19,12 +26,12 @@ final appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.player,
       builder: (_, state) {
-        final extra = state.extra as Map<String, Object?>?;
-        final channel = extra?['channel'] as Channel?;
-        if (channel == null) return const HomeScreen();
-        final zapChannels =
-            (extra?['zapChannels'] as List<Channel>?) ?? const [];
-        return PlayerScreen(channel: channel, zapChannels: zapChannels);
+        final request = state.extra;
+        if (request is! PlaybackRequest) return const HomeScreen();
+        return PlayerScreen(
+          channel: request.channel,
+          favouriteUrls: request.favouriteUrls,
+        );
       },
     ),
   ],

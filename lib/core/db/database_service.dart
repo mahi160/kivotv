@@ -626,7 +626,7 @@ END''';
   Future<List<Channel>> channels({
     String query = '',
     String? group,
-    int limit = 100,
+    int? limit = 100,
     int offset = 0,
     bool sortAlpha = true,
   }) async {
@@ -670,7 +670,7 @@ END''';
                 'name COLLATE NOCASE ASC'
           : 'rowid ASC',
       limit: limit,
-      offset: offset,
+      offset: offset == 0 ? null : offset,
     );
     return rows.map(Channel.fromDb).toList();
   }
@@ -729,17 +729,6 @@ ORDER  BY $groupExprC COLLATE NOCASE ASC,
       if (b.key == 'Other' && a.key != 'Other') return -1;
       return a.key.toLowerCase().compareTo(b.key.toLowerCase());
     }));
-  }
-
-  Future<List<Channel>> favoriteChannels({int limit = 100}) async {
-    final db = await database;
-    final rows = await db.query(
-      'channels',
-      where: 'is_favorite = 1 AND ${_enabledFilter()}',
-      orderBy: 'name COLLATE NOCASE ASC',
-      limit: limit,
-    );
-    return rows.map(Channel.fromDb).toList();
   }
 
   Future<List<Channel>> recentlyWatched({int limit = 12}) async {

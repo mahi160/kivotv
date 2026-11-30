@@ -2,70 +2,44 @@ import 'package:flutter/material.dart';
 
 /// Centralised colour tokens for Kivo.
 ///
-/// Warm-cinematic theme: a deep navy canvas with a single amber accent in dark
-/// mode, and a soft cream canvas with a teal accent in light mode. Focus is
-/// communicated by motion (scale) + an accent glow, not by heavy borders.
-///
-/// The accent is brightness-dependent (amber on dark, teal on light), so prefer
-/// the [primary] / [focus] / [focusGlow] helpers over the raw `accent`
-/// constant when a widget can render in either mode. The bare [accent]
-/// constant is the dark-mode amber, kept for the always-dark player chrome and
-/// for legacy references.
-/// The isDark-dependent tokens most widgets need. See [AppColors.of].
+/// Cool neutrals keep channel artwork readable; iris marks focus and live TV.
+/// Use the brightness-aware helpers for surfaces shared by both themes.
 typedef Palette = ({Color text1, Color text2, Color border, Color surface});
 
 abstract final class AppColors {
-  // ── The accent (dark = amber, light = teal) ────────────────────────────────
-  /// Dark-mode amber accent — the single accent for focus, active state,
-  /// favourites and progress on the navy canvas.
-  static const accent = Color(0xFFE5803A);
-  static const accentBright = Color(0xFFF2965A); // hover / focus glow
-  static const accentDeep = Color(0xFFC9692A); // pressed
-  static const accentTint = Color(0xFFFFC79E); // light text on accent fills
+  /// Signal iris for focus and active state on dark surfaces.
+  static const accent = Color(0xFFB7C2FF);
+  static const accentBright = Color(0xFFD8DFFF);
 
-  /// Light-mode teal accent.
-  static const lightAccent = Color(0xFF1A7FA0);
-  static const lightAccentFocus = Color(0xFF2490BF);
+  /// Deeper iris for contrast on light surfaces.
+  static const lightAccent = Color(0xFF454E9B);
+  static const lightAccentFocus = Color(0xFF39438F);
 
   // ── Legacy brand names → mapped onto the accent/neutrals so existing
   //    widgets keep compiling while picking up the new look. ─────────────────
   static const oceanDeepBlue = accent;
   static const goldenDriftwood = accent; // favourite star = accent
 
-  // ── Neutral scale (dark) ───────────────────────────────────────────────────
-  /// Deep navy canvas.
-  static const oceanAbyss = Color(0xFF070D1A);
-
-  /// Card / surface.
-  static const oceanDeep = Color(0xFF0E1929);
-
-  /// Elevated surface / focused-card lift / sidebar.
-  static const oceanMid = Color(0xFF15233A);
-
-  /// Header / top-bar surface.
-  static const darkHeader = Color(0xFF09121F);
   static const oceanPrimary = accent;
 
-  static const sandMid = accentBright;
-
   // ── Dark-mode neutrals ──────────────────────────────────────────────────────
-  static const darkBackground = oceanAbyss;
-  static const darkSurface = oceanDeep;
-  static const darkSurfaceVariant = oceanMid;
+  static const darkBackground = Color(0xFF0E0F12);
+  static const darkSurface = Color(0xFF191B21);
+  static const darkSurfaceVariant = Color(0xFF272A35);
+  static const darkHeader = darkBackground;
+  static const signalSurface = Color(0xFF20264D);
+  static const darkBorder = Color(0xFF383C4B);
+  static const darkOnSurface = Color(0xFFF4F5FC);
+  static const darkOnSurfaceVariant = Color(0xFFB8BDCF);
 
-  /// Hairline border — subtle navy line.
-  static const darkBorder = Color(0xFF162033);
-  static const darkOnSurface = Color(0xFFEDE8DF);
-  static const darkOnSurfaceVariant = Color(0xFF7A8FA0);
-
-  // ── Light-mode neutrals (warm cream, coherent with the teal accent) ─────────
-  static const lightBackground = Color(0xFFF5F0E8);
+  // Light-mode neutrals.
+  static const lightBackground = Color(0xFFF3F5FC);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightHeader = Color(0xFFFFFFFF);
-  static const lightSurfaceVariant = Color(0xFFEDE7DB);
-  static const lightBorder = Color(0xFFDED6C8);
-  static const lightOnSurface = Color(0xFF16273A);
-  static const lightOnSurfaceVariant = Color(0xFF6A7D90);
+  static const lightHeader = lightBackground;
+  static const lightSurfaceVariant = Color(0xFFE0E5F5);
+  static const lightBorder = Color(0xFFB6BED4);
+  static const lightOnSurface = Color(0xFF16192C);
+  static const lightOnSurfaceVariant = Color(0xFF495169);
 
   // ── Semantic ────────────────────────────────────────────────────────────────
   /// Broadcast-red used for LIVE markers and errors.
@@ -79,7 +53,7 @@ abstract final class AppColors {
   // SINGLE source of truth for the accent + focus highlight, so "what is the
   // brand colour" and "what is selected" always read the same way in both modes.
 
-  /// The brand accent for the current brightness (amber on dark, teal on light).
+  /// The brand accent for the current brightness.
   static Color primary(bool isDark) => isDark ? accent : lightAccent;
 
   /// Translucent accent fill (the design's `--kv-primary-sub`).
@@ -92,10 +66,6 @@ abstract final class AppColors {
   /// Translucent accent fill for widgets that tint a background on focus.
   static Color focusFill(bool isDark) => focus(isDark).withValues(alpha: 0.16);
 
-  /// Soft accent halo used behind a focused card.
-  static Color focusGlow(bool isDark) =>
-      focus(isDark).withValues(alpha: isDark ? 0.20 : 0.18);
-
   // ── Palette bundle ────────────────────────────────────────────────────────
   // Widgets across the app were each hand-rolling the same five
   // `isDark ? darkX : lightX` ternaries for text/border/surface. [of] bundles
@@ -105,32 +75,5 @@ abstract final class AppColors {
     text2: isDark ? darkOnSurfaceVariant : lightOnSurfaceVariant,
     border: isDark ? darkBorder : lightBorder,
     surface: isDark ? darkSurface : lightSurface,
-  );
-
-  // ── Gradients — near-flat backgrounds matching the design's solid canvas ────
-  static const homeGradientDark = RadialGradient(
-    center: Alignment(-0.4, -0.8),
-    radius: 1.5,
-    colors: [Color(0xFF0B1426), Color(0xFF080F1E), oceanAbyss],
-    stops: [0.0, 0.55, 1.0],
-  );
-
-  static const listGradientDark = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFF0A1120), oceanAbyss],
-  );
-
-  static const homeGradientLight = RadialGradient(
-    center: Alignment(-0.4, -0.8),
-    radius: 1.5,
-    colors: [Color(0xFFFBF7F0), lightBackground, lightSurfaceVariant],
-    stops: [0.0, 0.6, 1.0],
-  );
-
-  static const listGradientLight = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFFFBF7F0), lightBackground],
   );
 }

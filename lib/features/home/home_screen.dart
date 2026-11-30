@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import '../../core/back_guard.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/theme/gradient_background.dart';
 import '../../core/widgets/app_nav_bar.dart';
-import '../../core/widgets/channel_card.dart';
 import '../../core/widgets/settings_drawer.dart';
+import '../../core/widgets/tv_button.dart';
+import '../../core/widgets/tv_channel_row.dart';
 import '../../models/channel.dart';
+import '../../providers/channel_lineup_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import 'guide_artwork.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -20,72 +22,206 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
+final _guideSectionsProvider = Provider.autoDispose((ref) {
+  final lineup = ref.watch(
+    channelLineupProvider.select((state) => state.value),
+  );
+  final channels = lineup?.all ?? const <Channel>[];
+  final groups = <String, List<Channel>>{};
+  final favourites = <Channel>[];
+  for (final channel in channels) {
+    final group = channel.group?.trim();
+    (groups[group == null || group.isEmpty ? 'Other' : group] ??= []).add(
+      channel,
+    );
+    if (channel.isFavorite) favourites.add(channel);
+  }
+  return (groups: groups, favourites: favourites);
+});
+
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  // Armed on mount so any back echo that trails the navigation from the
-  // player (see BackGuard) doesn't immediately exit the app.
   final _backGuard = BackGuard();
+  final _searchFocus = FocusNode(debugLabel: 'Search');
+  final _settingsFocus = FocusNode(debugLabel: 'Settings');
+  final _firstChannel = FocusNode(debugLabel: 'First live channel');
+  String? _group;
 
   @override
-  void initState() {
-    super.initState();
-    _backGuard.arm();
+  void dispose() {
+    _searchFocus.dispose();
+    _settingsFocus.dispose();
+    _firstChannel.dispose();
+    super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Re-arm whenever the route becomes active again (e.g. after returning
-    // from the player).
-    _backGuard.arm();
+  void _restoreFocus(FocusNode? opener) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      for (final node in [opener, _firstChannel, _searchFocus]) {
+        if (node != null && node.parent != null && node.canRequestFocus) {
+          node.requestFocus();
+          return;
+        }
+      }
+    });
   }
 
-  void _open(Channel channel, [List<Channel> zapChannels = const []]) {
-    context.push(
-      AppRoutes.player,
-      extra: {'channel': channel, 'zapChannels': zapChannels},
+  Future<void> _returnTo(Future<void> route, FocusNode? opener) async {
+    await route;
+    if (!mounted) return;
+    _backGuard.arm();
+    _restoreFocus(opener);
+  }
+
+  void _open(Channel channel, {List<String>? favouriteUrls}) {
+    final opener = FocusManager.instance.primaryFocus;
+    _returnTo(
+      context.push<void>(
+        AppRoutes.player,
+        extra: PlaybackRequest(channel, favouriteUrls: favouriteUrls),
+      ),
+      opener,
     );
   }
 
+  void _search() =>
+      _returnTo(context.push<void>(AppRoutes.search), _searchFocus);
+
+  void _settings() => _returnTo(showSettings(context), _settingsFocus);
+
   @override
   Widget build(BuildContext context) {
-    final isReady = ref.watch(dashboardReadyProvider);
+    final lineup = ref.watch(channelLineupProvider);
+    final recent = ref.watch(recentProvider);
+    final ready =
+        (lineup.hasValue || lineup.hasError) &&
+        (recent.hasValue || recent.hasError);
+    final all = lineup.value?.all ?? const <Channel>[];
+    final sections = ref.watch(_guideSectionsProvider);
+    ref.listen(_guideSectionsProvider, (_, next) {
+      if (_group != null && !next.groups.containsKey(_group)) {
+        setState(() => _group = null);
+      }
+    });
+    Channel? resume;
+    for (final watched in recent.value ?? const <Channel>[]) {
+      resume = lineup.value?[watched.url];
+      if (resume != null) break;
+    }
+    final recentChannel = resume;
+    final titleStyle = Theme.of(context).textTheme.headlineMedium;
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_backGuard.swallow) return; // firmware back echo — ignore
-        SystemNavigator.pop();
+        if (didPop || _backGuard.swallow) return;
+        if (_group != null) {
+          setState(() => _group = null);
+          _restoreFocus(_firstChannel);
+          _backGuard.arm();
+        } else {
+          SystemNavigator.pop();
+        }
       },
       child: Scaffold(
         body: SafeArea(
-          child: GradientBackground(
-            variant: GradientVariant.home,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.tvEdgeSm,
+              AppSpacing.sm,
+              AppSpacing.tvEdgeSm,
+              AppSpacing.md,
+            ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ── Nav bar — fixed, never scrolls ──────────────────────
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.tvEdge,
-                    AppSpacing.sm,
-                    AppSpacing.tvEdge,
-                    0,
-                  ),
-                  child: AppNavBar(
-                    onOpenMenu: () => showSettings(context),
-                    onSearch: () => context.go('/search'),
-                  ),
+                AppNavBar(
+                  searchFocusNode: _searchFocus,
+                  settingsFocusNode: _settingsFocus,
+                  onOpenMenu: _settings,
+                  onSearch: _search,
                 ),
                 const SizedBox(height: AppSpacing.tvHeaderGap),
-
-                // ── Scrollable dashboard ──────────────────────────────
-                Expanded(
-                  child: RepaintBoundary(
-                    child: isReady
-                        ? _DashboardList(onOpen: _open)
-                        : const _HomeSkeleton(),
+                if (!ready || all.isEmpty)
+                  Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            !ready
+                                ? 'Loading channels…'
+                                : lineup.hasError
+                                ? 'Couldn’t load channels'
+                                : 'No channels available',
+                            style: titleStyle,
+                          ),
+                          if (ready) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            TvButton(
+                              autofocus: true,
+                              onTap: _search,
+                              child: const Text('Search channels'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  )
+                else ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (recentChannel != null) ...[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Watch again', style: titleStyle),
+                              const SizedBox(height: AppSpacing.xs),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TvChannelRow(
+                                      key: const ValueKey('resume'),
+                                      channel: recentChannel,
+                                      autofocus: true,
+                                      onOpen: () => _open(recentChannel),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  const ResumeSignal(),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                      ],
+                      Expanded(
+                        child: _Favourites(
+                          channels: sections.favourites,
+                          onOpen: (channel, urls) =>
+                              _open(channel, favouriteUrls: urls),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text('Live channels', style: titleStyle),
+                  const SizedBox(height: AppSpacing.xs),
+                  Expanded(
+                    child: _LiveGuide(
+                      group: _group,
+                      groups: sections.groups,
+                      channels: sections.groups[_group] ?? all,
+                      autofocus: recentChannel == null,
+                      firstChannel: _firstChannel,
+                      onGroup: (group) => setState(() => _group = group),
+                      onOpen: _open,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -95,364 +231,123 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Dashboard list
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Reads all four section lists so it can give autofocus to exactly the first
-/// non-empty section. Each _ChannelSection child is still its own ConsumerWidget
-/// so only the affected row rebuilds on data changes.
-class _DashboardList extends ConsumerWidget {
-  const _DashboardList({required this.onOpen});
-  final void Function(Channel, List<Channel>) onOpen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final favs = ref.watch(favoritesProvider).value ?? [];
-    final recent = ref.watch(recentProvider).value ?? [];
-    final groups = ref.watch(groupsProvider).value ?? [];
-
-    // Autofocus goes to the first non-empty section in display order
-    // (Favs → Recent → Groups) so the focused card is always near
-    // the top of the list — Flutter's ensureVisible scroll won't push the
-    // section header above the viewport.
-    var autofocusClaimed = false;
-    bool claim(List<Object?> list) {
-      if (autofocusClaimed || list.isEmpty) return false;
-      autofocusClaimed = true;
-      return true;
-    }
-
-    final autofocusFavs = claim(favs);
-    final autofocusRecent = claim(recent);
-    final autofocusGroups = claim(groups);
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.tvEdge,
-        AppSpacing.xs,
-        AppSpacing.tvEdge,
-        AppSpacing.xxl,
-      ),
-      children: [
-        _ChannelSection(
-          channels: favs,
-          title: 'Favourites',
-          // ponytail: zap list = snapshot of favs at open time, session-scoped
-          onOpen: (ch) => onOpen(ch, favs),
-          makeCountLabel: (ch) => '${ch.length} channels',
-          autofocusFirst: autofocusFavs,
-        ),
-        _ChannelSection(
-          channels: recent,
-          title: 'Recently watched',
-          onOpen: (ch) => onOpen(ch, const []),
-          autofocusFirst: autofocusRecent,
-        ),
-        _GroupsSection(
-          onOpen: (ch) => onOpen(ch, const []),
-          autofocusFirst: autofocusGroups,
-        ),
-      ],
-    );
-  }
-}
-
-/// Renders a [_DashboardSection] row when [channels] is non-empty.
-class _ChannelSection extends StatelessWidget {
-  const _ChannelSection({
-    required this.channels,
-    required this.title,
-    required this.onOpen,
-    this.makeCountLabel,
-    this.autofocusFirst = false,
-  });
+class _Favourites extends StatelessWidget {
+  const _Favourites({required this.channels, required this.onOpen});
 
   final List<Channel> channels;
-  final String title;
-  final ValueChanged<Channel> onOpen;
-  final String? Function(List<Channel>)? makeCountLabel;
-  final bool autofocusFirst;
+  final void Function(Channel, List<String>) onOpen;
 
   @override
   Widget build(BuildContext context) {
-    if (channels.isEmpty) return const SizedBox.shrink();
+    final typography = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _DashboardSection(
-          title: title,
-          countLabel: makeCountLabel?.call(channels),
-          channels: channels,
-          onOpen: onOpen,
-          autofocusFirst: autofocusFirst,
-        ),
-        const SizedBox(height: AppSpacing.tvSectionGap),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Per-section ConsumerWidgets
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _GroupsSection extends ConsumerWidget {
-  const _GroupsSection({required this.onOpen, this.autofocusFirst = false});
-  final ValueChanged<Channel> onOpen;
-  final bool autofocusFirst;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // DB already caps to top 15 groups — no UI-level trim needed.
-    final groups = ref.watch(groupsProvider).value ?? [];
-    if (groups.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < groups.length; i++) ...[
-          _DashboardSection(
-            title: groups[i].key,
-            countLabel: '${groups[i].value.length}',
-            channels: groups[i].value,
-            onOpen: onOpen,
-            autofocusFirst: autofocusFirst && i == 0,
-          ),
-          if (i < groups.length - 1)
-            const SizedBox(height: AppSpacing.tvSectionGap),
-        ],
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Section widget (horizontal card row)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// One Home section rendered as a single horizontal "Netflix row" of channel
-/// cards. D-pad ◀ ▶ moves within the row; ▲ ▼ jumps between rows.
-class _DashboardSection extends StatelessWidget {
-  const _DashboardSection({
-    required this.title,
-    required this.channels,
-    required this.onOpen,
-    this.countLabel,
-    this.autofocusFirst = false,
-  });
-
-  final String title;
-  final List<Channel> channels;
-  final ValueChanged<Channel> onOpen;
-  final String? countLabel;
-  final bool autofocusFirst;
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      // Passenger Focus: invisible to traversal (canRequestFocus/skipTraversal)
-      // but fires onFocusChange when any descendant card is focused. We use
-      // this to scroll the *section* into view (header + cards together) rather
-      // than just the focused card, so the header is never pushed above the
-      // viewport.
-      //
-      // Deferred to addPostFrameCallback so our scroll always wins over any
-      // same-frame horizontal scroll from FocusableTap.
-      //
-      // The Padding child adds 8 px above the header, which becomes part of
-      // this Focus's RenderObject. ensureVisible(alignment:0) therefore lands
-      // with 8 px of breathing room above the header text.
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (hasFocus) {
-        if (!hasFocus) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!context.mounted) return;
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-          );
-        });
-      },
-      child: Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SectionHeader(title: title, countLabel: countLabel),
-            const SizedBox(height: AppSpacing.sm),
-
-            // RepaintBoundary per row: a focused card's scale animation stays
-            // in its own compositor layer and doesn't repaint sibling rows.
-            RepaintBoundary(
-              child: SizedBox(
-                height: AppSpacing.tvRowCardHeight,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  // ignore: deprecated_member_use
-                  cacheExtent: 1200,
-                  itemCount: channels.length,
-                  itemBuilder: (context, index) {
-                    final isFirst = index == 0;
-                    final isLast = index == channels.length - 1;
-                    return Focus(
-                      // Boundary guard: invisible to traversal, but onKeyEvent fires for
-                      // focused descendants. Consumes LEFT at the first card
-                      // and RIGHT at the last so D-pad never escapes the row.
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      onKeyEvent: (_, event) {
-                        if (event is! KeyDownEvent) {
-                          return KeyEventResult.ignored;
-                        }
-                        final k = event.logicalKey;
-                        if (isFirst && k == LogicalKeyboardKey.arrowLeft) {
-                          return KeyEventResult.handled;
-                        }
-                        if (isLast && k == LogicalKeyboardKey.arrowRight) {
-                          return KeyEventResult.handled;
-                        }
-                        return KeyEventResult.ignored;
-                      },
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: isLast ? 0 : AppSpacing.tvRowGap,
-                        ),
-                        child: SizedBox(
-                          width: AppSpacing.tvRowCardWidth,
-                          child: ChannelCard(
-                            channel: channels[index],
-                            autofocus: autofocusFirst && isFirst,
-                            onTap: () => onOpen(channels[index]),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Section header
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.countLabel});
-
-  final String title;
-  final String? countLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(width: 12),
-        if (countLabel != null)
-          Text(countLabel!, style: Theme.of(context).textTheme.bodyMedium),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Loading skeleton
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Static shimmer shown while the dashboard providers first load.
-/// No animation controller needed — the skeleton disappears after one
-/// async tick (providers resolve from the in-memory Riverpod cache).
-class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = isDark
-        ? Colors.white.withValues(alpha: 0.06)
-        : Colors.black.withValues(alpha: 0.05);
-    return ListView(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.tvEdge,
-        AppSpacing.xs,
-        AppSpacing.tvEdge,
-        AppSpacing.xxl,
-      ),
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          _SkeletonRect(
-            color: color,
-            width: 120,
-            height: 16,
-            radius: AppSpacing.radiusSm,
-          ),
-          const SizedBox(height: AppSpacing.sm),
+        Text('Favourites', style: typography.headlineMedium),
+        const SizedBox(height: AppSpacing.xs),
+        if (channels.isEmpty)
+          Text(
+            'Choose Save while watching to add a favourite.',
+            style: typography.bodyMedium,
+          )
+        else
           SizedBox(
-            height: AppSpacing.tvRowCardHeight,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // Fit as many cards as the available width allows, capped at
-                // perGroupLimit (30) so we never render more skeletons than the
-                // real row would show.
-                const maxSkeletonCards = 30;
-                final count =
-                    ((constraints.maxWidth + AppSpacing.tvRowGap) /
-                            (AppSpacing.tvRowCardWidth + AppSpacing.tvRowGap))
-                        .floor()
-                        .clamp(1, maxSkeletonCards);
-                return Row(
-                  children: [
-                    for (var j = 0; j < count; j++) ...[
-                      _SkeletonRect(
-                        color: color,
-                        width: AppSpacing.tvRowCardWidth,
-                        height: AppSpacing.tvRowCardHeight,
-                        radius: AppSpacing.radiusMd,
-                      ),
-                      if (j < count - 1)
-                        const SizedBox(width: AppSpacing.tvRowGap),
-                    ],
-                  ],
+            height: 88,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemExtent: AppSpacing.tvRowCardWidth + AppSpacing.xs,
+              itemCount: channels.length,
+              itemBuilder: (_, index) {
+                final channel = channels[index];
+                return Padding(
+                  key: ValueKey(channel.url),
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
+                  child: TvChannelRow(
+                    channel: channel,
+                    onOpen: () =>
+                        onOpen(channel, [for (final c in channels) c.url]),
+                  ),
                 );
               },
+              findChildIndexCallback: (key) => _indexForKey(channels, key),
             ),
           ),
-          if (i < 2) const SizedBox(height: AppSpacing.tvSectionGap),
-        ],
       ],
     );
   }
 }
 
-class _SkeletonRect extends StatelessWidget {
-  const _SkeletonRect({
-    required this.color,
-    required this.width,
-    required this.height,
-    required this.radius,
+class _LiveGuide extends StatelessWidget {
+  const _LiveGuide({
+    required this.group,
+    required this.groups,
+    required this.channels,
+    required this.autofocus,
+    required this.firstChannel,
+    required this.onGroup,
+    required this.onOpen,
   });
-  final Color color;
-  final double width, height, radius;
+
+  final String? group;
+  final Map<String, List<Channel>> groups;
+  final List<Channel> channels;
+  final bool autofocus;
+  final FocusNode firstChannel;
+  final ValueChanged<String?> onGroup;
+  final ValueChanged<Channel> onOpen;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final labels = <String?>[null, ...groups.keys];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView.builder(
+            itemCount: labels.length,
+            itemBuilder: (_, index) {
+              final label = labels[index];
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: TvButton(
+                  navigation: true,
+                  selected: label == group,
+                  onTap: () => onGroup(label),
+                  child: Text(
+                    label ?? 'All channels',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          flex: 3,
+          child: ListView.builder(
+            key: PageStorageKey(group),
+            itemCount: channels.length,
+            itemBuilder: (_, index) {
+              final channel = channels[index];
+              return TvChannelRow(
+                key: ValueKey(channel.url),
+                channel: channel,
+                focusNode: index == 0 ? firstChannel : null,
+                autofocus: index == 0 && autofocus,
+                onOpen: () => onOpen(channel),
+              );
+            },
+            findChildIndexCallback: (key) => _indexForKey(channels, key),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+int? _indexForKey(List<Channel> channels, Key key) {
+  final index = channels.indexWhere((channel) => ValueKey(channel.url) == key);
+  return index < 0 ? null : index;
 }

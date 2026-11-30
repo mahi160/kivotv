@@ -13,7 +13,6 @@ import 'services/error_log.dart';
 import 'providers/bootstrap_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'core/router/app_router.dart';
-import 'providers/repository_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,25 +50,15 @@ class KivoApp extends ConsumerStatefulWidget {
 }
 
 class _KivoAppState extends ConsumerState<KivoApp> {
-  // Ensures the auto-open navigation fires exactly once per app session,
-  // not on every rebuild triggered by theme changes etc.
-  bool _autoOpenDone = false;
+  bool _updateCheckStarted = false;
 
   @override
   Widget build(BuildContext context) {
     final bootstrap = ref.watch(bootstrapProvider);
 
-    // As soon as bootstrap completes, try to resume the last watched channel.
-    // First-launch has no recently watched → stays on home. Subsequent
-    // launches open the player immediately.
-    if (!_autoOpenDone && bootstrap is AsyncData) {
-      _autoOpenDone = true;
-      // Defer one frame so the router widget is in the tree, then pass the
-      // live BuildContext so navigation uses the mounted navigator.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _autoOpen();
-        _checkForUpdate();
-      });
+    if (!_updateCheckStarted && bootstrap is AsyncData) {
+      _updateCheckStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
     }
 
     // Map the TV remote SELECT / OK key to ActivateIntent at the app root.
@@ -123,23 +112,6 @@ class _KivoAppState extends ConsumerState<KivoApp> {
       debugPrint('kivo update check failed: $e');
     }
   }
-
-  Future<void> _autoOpen() async {
-    // Only auto-resume if the user was watching within the last 24 hours.
-    // A cold install or long-idle device should start at Home, not jump
-    // straight into a stream the user may have forgotten about.
-    final lastWatched = await ref.read(repositoryProvider).lastWatchedAt();
-    if (!mounted || lastWatched == null) return;
-    if (DateTime.now().difference(lastWatched) > const Duration(hours: 24)) {
-      return;
-    }
-
-    final recent = await ref.read(repositoryProvider).recentlyWatched();
-    if (!mounted || recent.isEmpty) return;
-    if (currentRoutePath != AppRoutes.home) return;
-    // push (not go) so back from the player returns to Home.
-    appRouter.push(AppRoutes.player, extra: {'channel': recent.first});
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -152,6 +124,7 @@ class _SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.primary(isDark);
     return Scaffold(
       backgroundColor: isDark
           ? AppColors.darkBackground
@@ -172,12 +145,8 @@ class _SplashScreen extends StatelessWidget {
             SizedBox(
               width: 280,
               child: LinearProgressIndicator(
-                backgroundColor: AppColors.oceanDeepBlue.withValues(
-                  alpha: 0.20,
-                ),
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppColors.goldenDriftwood,
-                ),
+                backgroundColor: accent.withValues(alpha: 0.20),
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
                 minHeight: 4,
                 borderRadius: BorderRadius.circular(4),
               ),
@@ -185,9 +154,7 @@ class _SplashScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               'Starting up…',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.oceanDeepBlue.withValues(alpha: 0.60),
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

@@ -3,38 +3,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kivo/core/theme/app_colors.dart';
 
 void main() {
-  group('AppColors palette (warm-cinematic, one accent per mode)', () {
-    test('dark accent is a warm amber', () {
-      final hsl = HSLColor.fromColor(AppColors.accent);
-      expect(hsl.hue, inInclusiveRange(20, 45));
-      expect(hsl.saturation, greaterThan(0.6)); // vivid, not muted
+  group('Signal palette', () {
+    test('iris is the single accent in both modes', () {
+      expect(AppColors.primary(true), AppColors.accent);
+      expect(AppColors.primary(false), AppColors.lightAccent);
+      expect(AppColors.favActive, AppColors.accent);
+      for (final isDark in [true, false]) {
+        for (final color in [
+          AppColors.primary(isDark),
+          AppColors.focus(isDark),
+        ]) {
+          expect(HSLColor.fromColor(color).hue, inInclusiveRange(225, 250));
+        }
+      }
     });
 
-    test('light accent is a teal', () {
-      final hsl = HSLColor.fromColor(AppColors.lightAccent);
-      expect(hsl.hue, inInclusiveRange(180, 210));
-      expect(hsl.saturation, greaterThan(0.4));
-    });
+    for (final isDark in [true, false]) {
+      final mode = isDark ? 'dark' : 'light';
+      test('TV text and focus contrast in $mode mode', () {
+        final palette = AppColors.of(isDark);
+        final surfaces = [
+          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+          palette.surface,
+          isDark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
+        ];
 
-    test(
-      'there is ONE accent per mode: primary, favourite + focus derive from it',
-      () {
-        // Dark mode: everything is the amber accent.
-        expect(AppColors.oceanPrimary, AppColors.accent);
-        expect(AppColors.favActive, AppColors.accent);
-        expect(AppColors.primary(true), AppColors.accent);
-        expect(
-          HSLColor.fromColor(AppColors.focus(true)).hue,
-          inInclusiveRange(20, 45),
-        );
-        // Light mode: everything is the teal accent.
-        expect(AppColors.primary(false), AppColors.lightAccent);
-        expect(
-          HSLColor.fromColor(AppColors.focus(false)).hue,
-          inInclusiveRange(180, 210),
-        );
-      },
-    );
+        for (final surface in surfaces) {
+          expect(_contrast(palette.text1, surface), greaterThanOrEqualTo(4.5));
+          expect(_contrast(palette.text2, surface), greaterThanOrEqualTo(4.5));
+          expect(
+            _contrast(AppColors.focus(isDark), surface),
+            greaterThanOrEqualTo(3),
+          );
+        }
+      });
+    }
 
     test('error is distinctly red', () {
       final hue = HSLColor.fromColor(AppColors.error).hue;
@@ -63,4 +66,10 @@ void main() {
       );
     });
   });
+}
+
+double _contrast(Color a, Color b) {
+  final first = a.computeLuminance() + 0.05;
+  final second = b.computeLuminance() + 0.05;
+  return first > second ? first / second : second / first;
 }

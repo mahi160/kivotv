@@ -26,24 +26,16 @@ abstract final class AppSpacing {
   /// ListView itemExtent so jump-to-current scrolling stays accurate).
   static const tvSidebarTile = 58.0;
 
-  /// Fixed cell height of a channel card in the channels grid. Tall enough for
-  /// the logo band + the name/group footer of the redesigned card.
-  static const tvGridCardExtent = 174.0;
-
-  /// Max width of a grid card. Grids size cards by this (not a fixed column
-  /// count), so the layout stays responsive across 720p/1080p/4K panels.
-  static const tvGridCardMaxExtent = 232.0;
-
   /// Home carousel ("Netflix row") card footprint. Cards are a fixed size in
   /// a horizontal ListView so the row reads as one clean band of equal tiles.
-  static const tvRowCardWidth = 220.0;
-  static const tvRowCardHeight = 156.0;
-
-  /// Height of the tinted logo band at the top of a channel card.
-  static const tvCardLogoBand = 82.0;
+  static const tvRowCardWidth = 196.0;
+  static const tvRowCardHeight = 124.0;
 
   /// Height of the persistent top nav bar.
   static const tvHeaderHeight = 58.0;
+
+  /// Focus outline thick enough to see at TV viewing distance.
+  static const tvFocusWidth = 3.0;
 
   /// Gap between cards inside a home row.
   static const tvRowGap = 14.0;

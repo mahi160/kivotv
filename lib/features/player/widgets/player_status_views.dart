@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
+
 /// Passive status widgets shown over the video surface: buffering spinner,
 /// stream-error panel, and the auto-skip toast.
 
@@ -16,7 +20,7 @@ class BufferingIndicator extends StatelessWidget {
   final ValueListenable<double> speedBytesPerSec;
 
   static String _label(double v) {
-    if (v <= 0) return 'Buffering…';
+    if (v <= 0) return 'Loading channel…';
     if (v < 1024 * 1024) return '${(v / 1024).toStringAsFixed(0)} KB/s';
     return '${(v / (1024 * 1024)).toStringAsFixed(1)} MB/s';
   }
@@ -24,28 +28,31 @@ class BufferingIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(
-            color: Colors.white70,
-            strokeWidth: 2.5,
-          ),
-          const SizedBox(height: 14),
-          ValueListenableBuilder<double>(
-            valueListenable: speedBytesPerSec,
-            builder: (_, speed, _) => Text(
-              _label(speed),
-              style: const TextStyle(
-                fontFamily: 'Outfit',
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.darkBackground,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(
+              color: AppColors.accent,
+              strokeWidth: 2.5,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ValueListenableBuilder<double>(
+              valueListenable: speedBytesPerSec,
+              builder: (context, speed, _) => Text(
+                speed > 0
+                    ? 'Loading channel…  ${_label(speed)}'
+                    : _label(speed),
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -68,41 +75,44 @@ class StreamErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0xCC000000),
+      color: AppColors.darkBackground,
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.signal_wifi_off_rounded,
-              size: 56,
-              color: Colors.white54,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Channel unavailable',
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  channelName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  message,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Press OK to retry, or Up or Down to change channel.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              channelName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(color: Colors.white),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: Colors.white60),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Press OK to retry  ·  ▲ ▼ to change channel',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: Colors.white38),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -123,14 +133,14 @@ class ChannelNumberEntry extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xE0111827),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white12),
+        color: AppColors.darkBackground,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.darkBorder),
       ),
       child: Text(
         digits,
         style: const TextStyle(
-          fontFamily: 'Outfit',
+          fontFamily: AppTheme.fontFamily,
           color: Colors.white,
           fontSize: 44,
           fontWeight: FontWeight.w700,
@@ -150,9 +160,9 @@ class AutoSkipToast extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xE0111827),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white12),
+        color: AppColors.darkBackground,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(color: AppColors.darkBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -162,7 +172,7 @@ class AutoSkipToast extends StatelessWidget {
           Text(
             message,
             style: const TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: AppTheme.fontFamily,
               color: Colors.white70,
               fontSize: 13,
               fontWeight: FontWeight.w500,

@@ -37,14 +37,9 @@ class _LiveClockState extends State<LiveClock> {
     final m = _now.minute.toString().padLeft(2, '0');
     return Text(
       '$h:$m',
-      style: const TextStyle(
-        fontFamily: 'Outfit',
-        fontSize: 26,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 3,
-        color: Colors.white,
-        fontFeatures: [FontFeature.tabularFigures()],
-        shadows: [Shadow(blurRadius: 6)],
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w500,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }
