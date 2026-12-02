@@ -38,6 +38,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   // Owns the Player, stream resolution, watchdog, auto-skip and expiry-refresh
   // state — see PlaybackSession for why that lives outside this widget.
   late final PlaybackSession _session;
+  late final VideoController _videoController;
 
   // ── channel state ──────────────────────────────────────────────────────────
   late List<String>? _favouriteUrls = widget.favouriteUrls;
@@ -121,6 +122,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _session = PlaybackSession(
       repository: ref.read(repositoryProvider),
       initialChannel: widget.channel,
+    );
+    _videoController = VideoController(
+      _session.player,
+      configuration: const VideoControllerConfiguration(
+        enableHardwareAcceleration: true,
+      ),
     );
     _session.zapListProvider = () => _effectiveZapList;
     _session.addListener(_onSessionChanged);
@@ -492,7 +499,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.mediaStop) {
-      _session.player.stop();
+      _session.stop();
       _showControls();
       return KeyEventResult.handled;
     }
@@ -527,7 +534,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             children: [
               // ── Video ─────────────────────────────────────────────────────
               Video(
-                controller: _session.controller,
+                controller: _videoController,
                 fit: BoxFit.contain,
                 controls: NoVideoControls,
               ),

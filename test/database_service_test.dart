@@ -155,9 +155,9 @@ void main() {
         final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
         await db.replaceChannels(playlistId: a, channels: [_ch('u1')]);
 
-        await db.setPlaylistAvailable(a, available: false);
+        expect(await db.setPlaylistAvailable(a, available: false), isTrue);
+        expect(await db.setPlaylistAvailable(a, available: false), isFalse);
         expect(await db.channels(query: ''), isEmpty);
-        expect(await db.channelsByGroup(), isEmpty);
         expect((await db.playlists()).single.available, isFalse);
 
         await db.setPlaylistAvailable(a, available: true);
@@ -191,6 +191,31 @@ void main() {
       );
     });
 
+    test(
+      'the owner dropping a shared URL preserves the channel and its history',
+      () async {
+        final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+        final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
+        const url = 'https://cdn.example/shared.m3u8';
+        await db.replaceChannels(playlistId: a, channels: [_ch(url)]);
+        await db.replaceChannels(playlistId: b, channels: [_ch(url)]);
+        await db.setFavorite(url, true);
+        await db.markWatched(url);
+
+        await db.replaceChannels(playlistId: a, channels: const []);
+
+        final channel = (await db.channels()).single;
+        expect(channel.url, url);
+        expect(channel.playlistId, b);
+        expect(channel.isFavorite, isTrue);
+        expect((await db.recentlyWatched()).single.url, url);
+
+        await db.replaceChannels(playlistId: b, channels: const []);
+        expect(await db.channels(), isEmpty);
+        expect(await db.recentlyWatched(), isEmpty);
+      },
+    );
+
     test('unrelated, non-shared channels are unaffected', () async {
       final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
       final b = await db.upsertPlaylist(name: 'B', url: 'kivo://b');
@@ -215,27 +240,23 @@ void main() {
   group(
     'replaceChannels — unchanged rows skip the metadata rewrite (P1-2)',
     () {
-      test(
-        're-storing identical channels leaves is_favorite untouched',
-        () async {
-          final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
-          const url = 'https://a.example/1';
-          await db.replaceChannels(
-            playlistId: a,
-            channels: [_ch(url, name: 'X')],
-          );
-          await db.setFavorite(url, true);
+      test('refresh reports changes only when the catalog changes', () async {
+        final a = await db.upsertPlaylist(name: 'A', url: 'kivo://a');
+        const url = 'https://a.example/1';
+        Future<bool> refresh(String name) => db.replaceChannels(
+          playlistId: a,
+          channels: [_ch(url, name: name)],
+        );
 
-          // Re-run with the exact same channel data.
-          await db.replaceChannels(
-            playlistId: a,
-            channels: [_ch(url, name: 'X')],
-          );
+        expect(await refresh('X'), isTrue);
+        await db.setFavorite(url, true);
+        expect(await refresh('X'), isFalse);
+        expect(await refresh('Y'), isTrue);
 
-          final found = await db.channels(query: '');
-          expect(found.single.isFavorite, isTrue);
-        },
-      );
+        final found = (await db.channels()).single;
+        expect(found.name, 'Y');
+        expect(found.isFavorite, isTrue);
+      });
     },
   );
 }

@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS recently_watched (
             'UPDATE channels SET is_broken = 0 WHERE is_broken = 1',
           );
         }
-        // v4 → v5: composite index so channelsByGroup() ORDER BY group_name,
+        // v4 → v5: composite index for the original guide's ORDER BY group_name,
         // name can use an index scan instead of sorting all rows in memory.
         // On a 10 k-channel playlist this eliminates the filesort on every
         // home-screen load.
@@ -390,14 +390,16 @@ END''';
     );
   }
 
-  Future<void> setPlaylistAvailable(int id, {required bool available}) async {
+  Future<bool> setPlaylistAvailable(int id, {required bool available}) async {
     final db = await database;
-    await db.update(
+    final value = available ? 1 : 0;
+    final updated = await db.update(
       'playlists',
-      {'available': available ? 1 : 0},
-      where: 'id = ?',
-      whereArgs: [id],
+      {'available': value},
+      where: 'id = ? AND available != ?',
+      whereArgs: [id, value],
     );
+    return updated > 0;
   }
 
   /// Upserts a playlist row's identity (name/url/enabled default).
@@ -446,47 +448,23 @@ END''';
 
   // ── Channels — replace (diff-upsert) ──────────────────────────────────────
 
-  /// Reconciles stored channels for [playlistId] with the new [channels] list.
-  /// Deletes only URLs that disappeared upstream; upserts the rest in-place so
-  /// is_favorite / recently_watched history are preserved.
+  /// Reconciles a playlist's memberships and returns whether catalog rows
+  /// changed, excluding the refresh timestamp.
   ///
-  /// `channels.url` is globally UNIQUE, so a URL already stored under a
-  /// *different* playlist is left untouched here — the first playlist to
-  /// store a URL owns its metadata; refresh never re-parents or overwrites it
-  /// away from that owner (see the step-2 UPDATE below). Separately, this
-  /// playlist's own claim on every url in [channels] is recorded in
-  /// `channel_playlists` regardless of who owns the metadata — that's what
-  /// [_enabledFilter] checks for visibility, so a url another playlist owns
-  /// stays visible through *this* playlist too, independent of the owner's
-  /// enabled state.
-  Future<void> replaceChannels({
+  /// A URL keeps its metadata owner while that source still lists it. If the
+  /// owner drops it, transfer ownership in place so history and favourites
+  /// survive. Only dropping the final membership deletes the channel.
+  Future<bool> replaceChannels({
     required int playlistId,
     required List<Channel> channels,
   }) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
-    await db.transaction((txn) async {
+    return db.transaction((txn) async {
+      final before = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT total_changes()'),
+      );
       final newUrls = {for (final c in channels) c.url};
-
-      final existing = await txn.query(
-        'channels',
-        columns: ['url'],
-        where: 'playlist_id = ?',
-        whereArgs: [playlistId],
-      );
-      final toDelete = [
-        for (final row in existing)
-          if (!newUrls.contains(row['url'] as String)) row['url'] as String,
-      ];
-      await _deleteStaleUrls(
-        txn,
-        table: 'channels',
-        urlColumn: 'url',
-        staleUrls: toDelete,
-      );
-
-      // This playlist's own channel_playlists membership diffs the same way:
-      // drop urls it no longer lists, upsert the rest below.
       final existingMembership = await txn.query(
         'channel_playlists',
         columns: ['channel_url'],
@@ -498,14 +476,7 @@ END''';
           if (!newUrls.contains(row['channel_url'] as String))
             row['channel_url'] as String,
       ];
-      await _deleteStaleUrls(
-        txn,
-        table: 'channel_playlists',
-        urlColumn: 'channel_url',
-        staleUrls: staleMembership,
-        extraWhere: 'playlist_id = ?',
-        extraWhereArgs: [playlistId],
-      );
+      await _removeMemberships(txn, playlistId, staleMembership);
 
       // Two-step upsert compatible with all SQLite versions (no 3.24+ upsert
       // syntax needed). INSERT OR IGNORE adds new rows; UPDATE refreshes
@@ -529,23 +500,8 @@ END''';
             data['is_favorite'],
           ],
         );
-        // Step 2: refresh metadata for rows that already existed *under this
-        // playlist*. The `AND playlist_id=?` guard is deliberate: `url` is
-        // globally UNIQUE, so the same stream URL can legitimately appear in
-        // two playlists' upstream data (public IPTV lists overlap heavily).
-        // Without this guard, whichever playlist refreshes last would
-        // silently re-parent the row (playlist_id=?, plus overwrite its
-        // metadata) away from the playlist that first stored it — disabling
-        // one playlist could then hide a channel that another enabled
-        // playlist also lists. First-to-store-a-URL owns it; refresh never
-        // steals it. is_favorite is intentionally excluded so user choices
-        // survive a playlist refresh.
-        //
-        // The trailing WHERE clause also makes this a no-op for unchanged
-        // rows — every UPDATE that actually runs fires the channels_au FTS
-        // trigger (delete+insert), so on a large playlist where most rows are
-        // identical to last refresh, matching them out here avoids rewriting
-        // the whole FTS index for nothing.
+        // Only the owner can update metadata. Skip identical rows to avoid
+        // rewriting the FTS index, and leave the user's favourite untouched.
         batch.rawUpdate(
           'UPDATE channels'
           ' SET id=?, name=?, logo=?, group_name=?, search_text=?'
@@ -577,6 +533,9 @@ END''';
         );
       }
       await batch.commit(noResult: true);
+      final after = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT total_changes()'),
+      );
 
       // Stamp "refreshed now" only when channels were actually stored for
       // this playlist — same transaction, so a crash between the two can't
@@ -587,25 +546,15 @@ END''';
         where: 'id = ?',
         whereArgs: [playlistId],
       );
+      return before != after;
     });
-
-    // FTS index is kept in sync automatically by the triggers added in v7.
   }
 
-  /// Deletes rows from [table] whose [urlColumn] value is in [staleUrls],
-  /// chunked to stay under SQLite's default per-statement variable limit.
-  /// [extraWhere]/[extraWhereArgs] add an additional AND condition (e.g.
-  /// scoping the delete to one playlist_id). Shared by the two diff-deletes
-  /// in [replaceChannels] (owned channel rows, and this playlist's own
-  /// channel_playlists membership).
-  Future<void> _deleteStaleUrls(
-    Transaction txn, {
-    required String table,
-    required String urlColumn,
-    required List<String> staleUrls,
-    String? extraWhere,
-    List<Object?> extraWhereArgs = const [],
-  }) async {
+  Future<void> _removeMemberships(
+    Transaction txn,
+    int playlistId,
+    List<String> staleUrls,
+  ) async {
     const chunkSize = 500;
     for (var i = 0; i < staleUrls.length; i += chunkSize) {
       final slice = staleUrls.sublist(
@@ -613,10 +562,22 @@ END''';
         math.min(i + chunkSize, staleUrls.length),
       );
       final placeholders = List.filled(slice.length, '?').join(',');
-      final extra = extraWhere != null ? ' AND $extraWhere' : '';
       await txn.rawDelete(
-        'DELETE FROM $table WHERE $urlColumn IN ($placeholders)$extra',
-        [...slice, ...extraWhereArgs],
+        'DELETE FROM channel_playlists WHERE playlist_id = ?'
+        ' AND channel_url IN ($placeholders)',
+        [playlistId, ...slice],
+      );
+      const remaining =
+          'FROM channel_playlists WHERE channel_url = channels.url';
+      await txn.rawDelete(
+        'DELETE FROM channels WHERE url IN ($placeholders)'
+        ' AND NOT EXISTS (SELECT 1 $remaining)',
+        slice,
+      );
+      await txn.rawUpdate(
+        'UPDATE channels SET playlist_id = (SELECT MIN(playlist_id) $remaining)'
+        ' WHERE playlist_id = ? AND url IN ($placeholders)',
+        [playlistId, ...slice],
       );
     }
   }
@@ -675,62 +636,6 @@ END''';
     return rows.map(Channel.fromDb).toList();
   }
 
-  /// Top [groupLimit] groups by channel count, each capped at [perGroupLimit]
-  /// channels, for the Netflix-style Home rows.
-  ///
-  /// Deliberately avoids SQLite window functions (ROW_NUMBER OVER) so it
-  /// works on every Android SQLite build including older OEM builds that
-  /// ship SQLite < 3.25. Per-group capping is done in Dart after the query.
-  Future<List<MapEntry<String, List<Channel>>>> channelsByGroup({
-    int groupLimit = 15,
-    int perGroupLimit = 30,
-  }) async {
-    final db = await database;
-
-    // Empty/null groups collapse into 'Other'.
-    const groupExpr = "COALESCE(NULLIF(group_name, ''), 'Other')";
-    const groupExprC = "COALESCE(NULLIF(c.group_name, ''), 'Other')";
-
-    // Single query: inline the top-groups subquery so we avoid a second
-    // round-trip to SQLite. The subquery is cheap (one index scan) and
-    // SQLite caches it inside the same statement.
-    final rows = await db.rawQuery(
-      '''
-SELECT c.*,
-       $groupExprC AS _g
-FROM   channels c
-WHERE  ${_enabledFilter('c.')}
-  AND  $groupExprC IN (
-         SELECT $groupExpr AS _g
-         FROM   channels
-         WHERE  ${_enabledFilter()}
-         GROUP  BY _g
-         ORDER  BY COUNT(*) DESC
-         LIMIT  ?
-       )
-ORDER  BY $groupExprC COLLATE NOCASE ASC,
-          c.name COLLATE NOCASE ASC
-''',
-      [groupLimit],
-    );
-    if (rows.isEmpty) return [];
-
-    // Group in Dart and cap each bucket at perGroupLimit.
-    final groupMap = <String, List<Channel>>{};
-    for (final row in rows) {
-      final g = row['_g'] as String;
-      final list = groupMap[g] ??= [];
-      if (list.length < perGroupLimit) list.add(Channel.fromDb(row));
-    }
-
-    // Other pushed last; remainder in the order returned by step 1 (desc count).
-    return (groupMap.entries.toList()..sort((a, b) {
-      if (a.key == 'Other' && b.key != 'Other') return 1;
-      if (b.key == 'Other' && a.key != 'Other') return -1;
-      return a.key.toLowerCase().compareTo(b.key.toLowerCase());
-    }));
-  }
-
   Future<List<Channel>> recentlyWatched({int limit = 12}) async {
     final db = await database;
     final rows = await db.rawQuery(
@@ -786,9 +691,17 @@ LIMIT  ?
     return n > 0;
   }
 
-  Future<void> clearChannelFailures() async {
+  Future<bool> clearChannelFailures() async {
     final db = await database;
-    await db.delete('channel_failures');
+    return db.transaction((txn) async {
+      final unhidden = await txn.delete(
+        'channel_failures',
+        where: 'count >= ?',
+        whereArgs: [deadChannelThreshold],
+      );
+      await txn.delete('channel_failures');
+      return unhidden > 0;
+    });
   }
 
   Future<void> markWatched(String channelUrl) async {

@@ -187,7 +187,7 @@ class PlaylistRepository {
   /// call (Settings → Refresh now) also gives hidden dead channels another
   /// chance, and runs after any refresh already in flight.
   Future<void> refreshAll({bool force = true}) async {
-    if (force) await _db.clearChannelFailures();
+    if (force && await _db.clearChannelFailures()) _bumpAll();
     final running = _refreshing;
     if (running != null) {
       await running;
@@ -224,20 +224,23 @@ class PlaylistRepository {
       channels = const [];
     }
     final available = channels.isNotEmpty;
+    var changed = false;
     try {
-      // Failed source keeps its stored channels (hidden via `available`) so
-      // they reappear instantly once it is reachable again.
+      // Failed sources keep their stored channels but are hidden until recovery.
       if (available) {
-        await _db.replaceChannels(playlistId: p.id, channels: channels);
+        changed = await _db.replaceChannels(
+          playlistId: p.id,
+          channels: channels,
+        );
       }
-      if (available != p.available) {
-        await _db.setPlaylistAvailable(p.id, available: available);
+      if (await _db.setPlaylistAvailable(p.id, available: available)) {
         playlistsVersion.bump();
+        changed = true;
       }
     } catch (e, s) {
       ErrorLog.instance.record('Store ${p.name} failed', e, s);
     }
-    _bumpAll();
+    if (changed) _bumpAll();
   }
 
   // ── Queries ───────────────────────────────────────────────────────────────

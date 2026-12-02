@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../models/channel.dart';
 import '../../services/error_log.dart';
@@ -11,7 +10,7 @@ import '../../services/stream_resolver.dart';
 import 'drift_tracker.dart';
 
 /// Owns everything about *playing one channel and zapping through a list*:
-/// the [Player]/[VideoController], stream resolution, the load-generation
+/// the [Player], stream resolution, the load-generation
 /// guard, the stall watchdog, auto-skip-on-failure, the one-shot mid-watch
 /// re-resolve, and the proactive token-expiry refresh.
 ///
@@ -26,42 +25,31 @@ class PlaybackSession extends ChangeNotifier {
     // replace this assignment without exposing the private field name.
     required PlaylistRepository repository,
     required Channel initialChannel,
+    Player? player,
   }) : _repository = repository, // ignore: prefer_initializing_formals
        _currentChannel = initialChannel,
-       player = Player(
-         configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024),
-       ) {
-    controller = VideoController(
-      player,
-      configuration: const VideoControllerConfiguration(
-        enableHardwareAcceleration: true,
-      ),
-    );
-    // Healthy play → cancel watchdog, reset skip budget, mark played, clear
-    // error, anchor the drift reference.
-    _playingSubscription = player.stream.playing.listen((playing) {
-      if (!playing) return;
-      _loadWatchdog?.cancel();
-      _autoSkipCount = 0;
-      _channelDidPlay = true;
-      drift.anchor(player.state.position);
-      _setError(null);
-      if (!_markedWatched) {
-        _markedWatched = true;
-        _repository.markWatched(_currentChannel);
-        _repository.recordChannelSuccess(_currentChannel);
+       player =
+           player ??
+           Player(
+             configuration: const PlayerConfiguration(
+               bufferSize: 32 * 1024 * 1024,
+             ),
+           ) {
+    // Native open reports playing before it selects the media. Only advancing
+    // playback can confirm that the stream actually started or recovered.
+    _positionSubscription = this.player.stream.position.listen(_onProgress);
+    _bufferingSubscription = this.player.stream.buffering.listen((buffering) {
+      if (_acceptPlayerEvents && buffering) _startWatchdog();
+    });
+    _errorSubscription = this.player.stream.error.listen((reason) {
+      if (!_acceptPlayerEvents) return;
+      if (_markedWatched &&
+          this.player.state.playing &&
+          !this.player.state.buffering) {
+        return;
       }
+      _handleStreamFailure(reason);
     });
-    // Restart the watchdog on every buffering=true so silent stalls are caught.
-    // We do NOT cancel on buffering=false: player.stop() fires buffering=false
-    // asynchronously, which would race with and cancel the newly started watchdog.
-    // Cancellation is handled by playing=true (healthy) or _startWatchdog() itself.
-    _bufferingSubscription = player.stream.buffering.listen((buffering) {
-      if (_disposed || !buffering) return;
-      _startWatchdog();
-    });
-    // Hard error (404, refused, bad codec) → immediate auto-skip.
-    _errorSubscription = player.stream.error.listen(_handleStreamFailure);
   }
 
   static const _streamTimeout = Duration(seconds: 20);
@@ -69,7 +57,6 @@ class PlaybackSession extends ChangeNotifier {
   final PlaylistRepository _repository;
 
   final Player player;
-  late final VideoController controller;
 
   /// Buffer download speed. A [ValueListenable] consumed directly by its
   /// display widget so per-event updates never rebuild the player screen.
@@ -99,14 +86,16 @@ class PlaybackSession extends ChangeNotifier {
   Timer? _toastTimer;
 
   int _loadGeneration = 0;
+  bool _acceptPlayerEvents = false;
   bool _markedWatched = false;
+  Duration _lastPosition = Duration.zero;
   Timer? _loadWatchdog;
 
   /// How many consecutive channels have been auto-skipped. Capped at the
   /// zap-list length so an all-dead playlist can't loop forever.
   int _autoSkipCount = 0;
 
-  /// True once the current channel produced video frames. If it drops after
+  /// True once the current channel made playback progress. If it drops after
   /// playing, attempt one silent re-resolve before skipping (covers mid-watch
   /// token expiry the proactive timer missed, e.g. app was backgrounded).
   bool _channelDidPlay = false;
@@ -123,9 +112,9 @@ class PlaybackSession extends ChangeNotifier {
   /// knows whether to restart it.
   bool _resumeOnReturn = false;
 
-  StreamSubscription<bool>? _playingSubscription;
-  StreamSubscription<bool>? _bufferingSubscription;
-  StreamSubscription<String>? _errorSubscription;
+  late final StreamSubscription<Duration> _positionSubscription;
+  late final StreamSubscription<bool> _bufferingSubscription;
+  late final StreamSubscription<String> _errorSubscription;
 
   /// Index of [currentChannel] within [list], or -1 if not present.
   int indexIn(List<Channel> list) =>
@@ -134,7 +123,9 @@ class PlaybackSession extends ChangeNotifier {
   /// Opens [channel]. A no-op if it's already the channel on air and playing
   /// or buffering.
   Future<void> open(Channel channel, {bool resetSkipBudget = true}) async {
+    if (_disposed || _suspended) return;
     if (channel.url == _currentChannel.url &&
+        _acceptPlayerEvents &&
         (player.state.playing || player.state.buffering)) {
       return;
     }
@@ -179,9 +170,14 @@ class PlaybackSession extends ChangeNotifier {
     if (prev != null) open(prev);
   }
 
-  /// Re-resolves (if needed) and re-opens the current channel. Used for
-  /// manual retry (OK on the error screen) and app-resume-after-pause.
-  Future<void> retry() => _load();
+  void stop() {
+    _loadGeneration++;
+    _acceptPlayerEvents = false;
+    _cancelWatchdog();
+    _expiryTimer?.cancel();
+    drift.reset();
+    unawaited(player.stop());
+  }
 
   /// App went to background: stop the stream outright (live TV has nothing
   /// to resume from) and cancel everything that could restart it.
@@ -189,10 +185,7 @@ class PlaybackSession extends ChangeNotifier {
     if (_suspended) return;
     _suspended = true;
     _resumeOnReturn = _error == null;
-    _loadGeneration++; // supersedes any in-flight _load
-    _loadWatchdog?.cancel();
-    _expiryTimer?.cancel();
-    player.stop();
+    stop();
   }
 
   /// App back in foreground: reload the channel if [suspend] interrupted it.
@@ -215,50 +208,58 @@ class PlaybackSession extends ChangeNotifier {
   /// guards every async suspension point so a superseded call can't clobber
   /// the stream a newer call already opened.
   Future<void> _load() async {
-    if (_suspended) return;
+    if (_disposed || _suspended) return;
     final gen = ++_loadGeneration;
+    _acceptPlayerEvents = false;
     _markedWatched = false;
+    _lastPosition = Duration.zero;
+    _cancelWatchdog();
     _expiryTimer?.cancel();
     _setError(null);
-
-    // Stop before resolving so stale events don't leak to the new channel.
-    // Watchdog starts AFTER player.open() below — not here — so that
-    // slow token resolution doesn't count against the 20 s timeout.
     drift.reset();
-    player.stop();
 
-    final channel = _currentChannel;
-    final reference = channel.url;
-    final String playable;
+    final reference = _currentChannel.url;
     try {
+      // Drain the previous open/stop before accepting events for this load.
+      await player.stop();
+      if (!_isCurrentLoad(gen)) return;
+      var playable = reference;
       if (StreamResolver.isResolvable(reference)) {
         final resolved = await StreamResolver.resolve(reference);
-        if (_disposed || gen != _loadGeneration) return;
+        if (!_isCurrentLoad(gen)) return;
         playable = resolved.url;
         _scheduleExpiryRefresh(resolved.expiresAt);
-      } else {
-        playable = reference;
       }
+      drift.start(() => player.state.position);
+      _acceptPlayerEvents = true;
+      _startWatchdog();
+      await player.open(Media(playable), play: true);
     } catch (e) {
-      if (!_disposed && gen == _loadGeneration) {
-        _handleStreamFailure('resolve failed: $e');
-      }
+      if (_isCurrentLoad(gen)) _handleStreamFailure('load failed: $e');
+    }
+  }
+
+  bool _isCurrentLoad(int generation) =>
+      !_disposed && !_suspended && generation == _loadGeneration;
+
+  void _onProgress(Duration position) {
+    if (!_acceptPlayerEvents ||
+        !player.state.playing ||
+        player.state.buffering) {
       return;
     }
-    if (_disposed || gen != _loadGeneration) return;
-    drift.start(() => player.state.position);
-    await player.open(Media(playable), play: true);
-    // dispose() may have run while the above await was suspended — in that
-    // case the player itself is already destroyed, so calling stop() on it
-    // would throw. Only a superseded (but still-alive) session needs stop().
-    if (_disposed) return;
-    if (gen != _loadGeneration) {
-      player.stop();
-      return;
-    }
-    // Watchdog starts here, after open(). The buffering subscription restarts
-    // it on each subsequent stall so continuous hangs are also caught.
-    _startWatchdog();
+    final previous = _lastPosition;
+    _lastPosition = position;
+    if (position <= previous || position <= Duration.zero) return;
+    _cancelWatchdog();
+    if (_markedWatched) return;
+    _markedWatched = true;
+    _channelDidPlay = true;
+    _autoSkipCount = 0;
+    drift.anchor(position);
+    final channel = _currentChannel;
+    unawaited(_repository.markWatched(channel));
+    unawaited(_repository.recordChannelSuccess(channel));
   }
 
   void _scheduleExpiryRefresh(DateTime? expiresAt) {
@@ -275,26 +276,25 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   void _startWatchdog() {
-    _loadWatchdog?.cancel();
-    _loadWatchdog = Timer(_streamTimeout, () {
-      if (!_disposed &&
-          !_suspended &&
-          (!player.state.playing || player.state.buffering)) {
-        _handleStreamFailure('no video after ${_streamTimeout.inSeconds}s');
-      }
+    _loadWatchdog ??= Timer(_streamTimeout, () {
+      _handleStreamFailure(
+        'no playback progress after ${_streamTimeout.inSeconds}s',
+      );
     });
+  }
+
+  void _cancelWatchdog() {
+    _loadWatchdog?.cancel();
+    _loadWatchdog = null;
   }
 
   /// Called on stream error or 20 s timeout. Acts like the user pressed next:
   /// advances to the next channel in the zap list and shows a brief toast.
   /// Stops after cycling through the whole zap list to avoid infinite loops.
   void _handleStreamFailure(String reason) {
-    if (_disposed ||
-        _suspended ||
-        (player.state.playing && !player.state.buffering)) {
-      return;
-    }
-    _loadWatchdog?.cancel();
+    if (_disposed || _suspended) return;
+    _acceptPlayerEvents = false;
+    _cancelWatchdog();
     ErrorLog.instance.record('Stream ${_currentChannel.name} failed', reason);
 
     // Channel was playing then dropped → likely token expiry the proactive timer
@@ -316,10 +316,12 @@ class PlaybackSession extends ChangeNotifier {
 
     final zapList = zapListProvider();
     if (zapList.length < 2) {
+      stop();
       _setError('This channel is unavailable.');
       return;
     }
     if (_autoSkipCount >= zapList.length) {
+      stop();
       _setError('No working channel found.');
       return;
     }
@@ -351,12 +353,13 @@ class PlaybackSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _loadWatchdog?.cancel();
+    _acceptPlayerEvents = false;
+    _cancelWatchdog();
     _expiryTimer?.cancel();
     _toastTimer?.cancel();
-    _playingSubscription?.cancel();
-    _bufferingSubscription?.cancel();
-    _errorSubscription?.cancel();
+    _positionSubscription.cancel();
+    _bufferingSubscription.cancel();
+    _errorSubscription.cancel();
     // Player first: its cache-speed observer writes into bufferSpeed, so the
     // notifier must outlive the native callbacks.
     player.dispose();

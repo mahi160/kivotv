@@ -1,4 +1,6 @@
-# Kivo — Code Quality & Bug Audit
+# Kivo — Historical Code Quality & Bug Audit
+
+This report describes the baseline commit below, not the current app. Findings and source links may be outdated.
 
 **Date:** 2026-07-14
 **Scope:** Full codebase (`lib/` + `test/`, ~8 740 lines Dart)
