@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'core/language.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/kivo_logo.dart';
@@ -11,6 +12,8 @@ import 'core/widgets/update_dialog.dart';
 import 'services/app_updater.dart';
 import 'services/error_log.dart';
 import 'providers/bootstrap_provider.dart';
+import 'providers/language_provider.dart';
+import 'providers/palette_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'core/router/app_router.dart';
 
@@ -64,20 +67,23 @@ class _KivoAppState extends ConsumerState<KivoApp> {
     // Map the TV remote SELECT / OK key to ActivateIntent at the app root.
     // This makes every Material button respond to the remote select key
     // without custom onKeyEvent handlers in individual widgets.
-    // Fixed cinematic palette (no Material You / dynamic colour) so the brand
-    // look is identical on every device. Theme mode is a persisted user choice.
+    // Fixed palettes (no Material You / dynamic colour) so the look is
+    // identical on every device. Palette and mode are persisted user choices.
     final themeMode = ref.watch(themeModeProvider);
+    final palette = ref.watch(paletteProvider);
 
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
       },
-      child: MaterialApp.router(
+      child: LanguageScope(
+        language: ref.watch(languageProvider),
+        child: MaterialApp.router(
         routerConfig: appRouter,
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
+        theme: AppTheme.light(palette),
+        darkTheme: AppTheme.dark(palette),
         themeMode: themeMode,
         builder: (context, child) {
           // TV UIs are pre-sized for 10-foot viewing; accessibility text scale
@@ -97,6 +103,7 @@ class _KivoAppState extends ConsumerState<KivoApp> {
             ),
           );
         },
+        ),
       ),
     );
   }
@@ -123,39 +130,30 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = AppColors.primary(isDark);
+    final c = KivoColors.of(context);
     return Scaffold(
-      backgroundColor: isDark
-          ? AppColors.darkBackground
-          : AppColors.lightBackground,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const KivoLogo(size: 100),
-            const SizedBox(height: 28),
-            Text('Kivo', style: Theme.of(context).textTheme.displayLarge),
+            const KivoLogo(size: 72),
             const SizedBox(height: 8),
             Text(
-              'Live TV launcher',
+              context.tr('Live TV launcher', 'লাইভ টিভি লঞ্চার'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
-            const SizedBox(height: 48),
+            const SizedBox(height: 40),
             SizedBox(
-              width: 280,
+              width: 220,
               child: LinearProgressIndicator(
-                backgroundColor: accent.withValues(alpha: 0.20),
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
+                backgroundColor: c.panel,
+                valueColor: AlwaysStoppedAnimation<Color>(c.text),
                 minHeight: 4,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              'Starting up…',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text(context.tr('Starting up…', 'চালু হচ্ছে…'), style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -173,32 +171,24 @@ class _BootstrapError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
     return Scaffold(
-      backgroundColor: AppColors.darkBackground,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(40),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 64,
-                color: AppColors.error,
-              ),
+              Icon(Icons.error_outline_rounded, size: 48, color: c.live),
               const SizedBox(height: 24),
               Text(
-                'Failed to start Kivo',
-                style: Theme.of(
-                  context,
-                ).textTheme.headlineMedium?.copyWith(color: Colors.white),
+                context.tr('Failed to start Kivo', 'Kivo চালু করা যায়নি'),
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
               Text(
-                'Database could not be initialised.\n$error',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.darkOnSurfaceVariant,
-                ),
+                '${context.tr('Database could not be initialised.', 'ডেটাবেস চালু করা যায়নি।')}\n$error',
+                style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
             ],

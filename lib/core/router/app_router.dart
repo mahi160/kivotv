@@ -4,11 +4,13 @@ import '../../models/channel.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/player/player_screen.dart';
 import '../../features/search/search_screen.dart';
+import '../../features/settings/settings_screen.dart';
 
 abstract final class AppRoutes {
   static const home = '/';
   static const search = '/search';
   static const player = '/player';
+  static const settings = '/settings';
 }
 
 class PlaybackRequest {
@@ -23,6 +25,10 @@ final appRouter = GoRouter(
   routes: [
     GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
     GoRoute(path: AppRoutes.search, builder: (_, _) => const SearchScreen()),
+    GoRoute(
+      path: AppRoutes.settings,
+      builder: (_, _) => const SettingsScreen(),
+    ),
     GoRoute(
       path: AppRoutes.player,
       builder: (_, state) {

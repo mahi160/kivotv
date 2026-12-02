@@ -103,7 +103,7 @@ void main() {
       player.fail();
       await Future<void>.delayed(Duration.zero);
 
-      expect(session.error, 'No working channel found.');
+      expect(session.error, PlaybackError.noWorkingChannel);
       expect(player.state.playing, isFalse);
       expect(await db.recentlyWatched(), isEmpty);
       expect((await db.channels()).single.url, _b.url);

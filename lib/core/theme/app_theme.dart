@@ -5,256 +5,111 @@ import 'app_spacing.dart';
 
 /// Central theme factory for Kivo.
 ///
-/// Uses the bundled Inter font (assets/fonts/) rather than fetching it from
-/// the network at runtime, so the UI is pixel-perfect on first launch even
-/// on TVs with slow or no internet connectivity.
+/// Fonts are bundled (assets/fonts/) so the UI, including Bangla labels,
+/// renders correctly on first launch with no internet.
 ///
-/// The app uses a fixed cinematic palette (no Material You / dynamic colour) so
-/// the brand look is identical on every device.
-///
-/// Usage in [MaterialApp.router]:
-/// ```dart
-/// theme:      AppTheme.light(),
-/// darkTheme:  AppTheme.dark(),
-/// themeMode:  ref.watch(themeModeProvider),
-/// ```
+/// Sizes are in dp for a 960×540 dp TV screen: four text sizes do all the
+/// work at sofa distance (28 title, 17 heading, 14 body, 12 small).
 abstract final class AppTheme {
-  static const fontFamily = 'Inter';
+  static const fontFamily = 'Hind Siliguri';
 
-  static ThemeData light() => _build(Brightness.light);
-  static ThemeData dark() => _build(Brightness.dark);
+  /// Used for the Kivo wordmark only.
+  static const wordmarkFamily = 'Galada';
 
-  static ThemeData _build(Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-    final primary = AppColors.primary(isDark);
-    final palette = AppColors.of(isDark);
-    final canvas = isDark
-        ? AppColors.darkBackground
-        : AppColors.lightBackground;
+  static ThemeData light([KivoPalette palette = KivoPalette.paan]) =>
+      build(palette, Brightness.light);
+  static ThemeData dark([KivoPalette palette = KivoPalette.paan]) =>
+      build(palette, Brightness.dark);
 
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: primary,
+  static ThemeData build(KivoPalette palette, Brightness brightness) {
+    final c = palette.colors(brightness);
+    final radius = BorderRadius.circular(AppSpacing.radius);
+
+    final colorScheme = ColorScheme(
       brightness: brightness,
-      surface: palette.surface,
-      onSurface: palette.text1,
-      onSurfaceVariant: palette.text2,
-      surfaceContainerHighest: isDark
-          ? AppColors.darkSurfaceVariant
-          : AppColors.lightSurfaceVariant,
-      primary: primary,
-      onPrimary: isDark ? AppColors.darkBackground : Colors.white,
-      secondary: AppColors.accentBright,
-      onSecondary: AppColors.lightOnSurface,
-      tertiary: primary,
-      onTertiary: isDark ? AppColors.darkBackground : Colors.white,
-      error: AppColors.error,
+      primary: c.focus,
+      onPrimary: c.ink,
+      secondary: c.focus,
+      onSecondary: c.ink,
+      tertiary: c.focus,
+      onTertiary: c.ink,
+      error: c.live,
+      onError: Colors.white,
+      surface: c.night,
+      onSurface: c.text,
+      onSurfaceVariant: c.muted,
+      surfaceContainerHighest: c.panelHi,
+      outline: c.muted,
     );
 
+    final text = _buildTextTheme(c);
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
-
-      // ── Scaffold ───────────────────────────────────────────────────────
-      scaffoldBackgroundColor: canvas,
-
-      // ── AppBar ─────────────────────────────────────────────────────────
-      appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
-        foregroundColor: isDark
-            ? AppColors.darkOnSurface
-            : AppColors.lightOnSurface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
-
-      // ── Elevated buttons ───────────────────────────────────────────────
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: palette.text1,
-          foregroundColor: canvas,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm + 4,
-          ),
-          textStyle: const TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          ),
-        ),
-      ),
-
-      // ── Text buttons ───────────────────────────────────────────────────
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: primary),
-      ),
-
-      // ── Icon buttons ───────────────────────────────────────────────────
-      iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          foregroundColor: isDark
-              ? AppColors.darkOnSurface
-              : AppColors.lightOnSurface,
-        ),
-      ),
-
-      // ── Input fields ───────────────────────────────────────────────────
+      extensions: [c],
+      scaffoldBackgroundColor: c.night,
+      canvasColor: c.night,
+      textTheme: text,
+      primaryTextTheme: text,
+      focusColor: Colors.transparent,
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: c.focus),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        fillColor: c.panel,
+        labelStyle: text.bodyMedium,
+        hintStyle: text.bodyMedium,
+        prefixIconColor: c.muted,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: BorderSide(
-            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-          ),
+          borderRadius: radius,
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: BorderSide(
-            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-          ),
+          borderRadius: radius,
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: BorderSide(
-            color: AppColors.focus(isDark),
-            width: AppSpacing.tvFocusWidth,
-          ),
-        ),
-        hintStyle: TextStyle(
-          color: isDark
-              ? AppColors.darkOnSurfaceVariant
-              : AppColors.lightOnSurfaceVariant,
+          borderRadius: radius,
+          borderSide: BorderSide(color: c.focus, width: AppSpacing.focusWidth),
         ),
       ),
-
-      // ── Cards ──────────────────────────────────────────────────────────
-      cardTheme: CardThemeData(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          side: BorderSide(
-            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-          ),
-        ),
-      ),
-
-      // ── Drawer ─────────────────────────────────────────────────────────
-      drawerTheme: DrawerThemeData(
-        backgroundColor: isDark ? AppColors.darkHeader : AppColors.lightHeader,
-        surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(),
-      ),
-
-      // ── Dialogs ────────────────────────────────────────────────────────
+      textSelectionTheme: TextSelectionThemeData(cursorColor: c.focus),
       dialogTheme: DialogThemeData(
-        backgroundColor: isDark
-            ? AppColors.darkSurfaceVariant
-            : AppColors.lightSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
-        ),
+        backgroundColor: c.panel,
+        shape: RoundedRectangleBorder(borderRadius: radius),
       ),
-
-      // ── Progress indicator ─────────────────────────────────────────────
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
-
-      // ── Text theme (Inter, bundled) ───────────────────────────────────
-      textTheme: _buildTextTheme(isDark),
-      primaryTextTheme: _buildTextTheme(isDark),
-
-      // ── Focus colour — follows unified focus token ─────────────────────
-      focusColor: AppColors.focusFill(isDark),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: c.text,
+        contentTextStyle: text.titleMedium?.copyWith(color: c.night),
+      ),
     );
   }
 
-  static TextTheme _buildTextTheme(bool isDark) {
-    final onSurface = isDark
-        ? AppColors.darkOnSurface
-        : AppColors.lightOnSurface;
-    final onSurfaceVariant = isDark
-        ? AppColors.darkOnSurfaceVariant
-        : AppColors.lightOnSurfaceVariant;
-
-    // Match the weights bundled in pubspec.yaml.
-    TextStyle inter({
-      required double fontSize,
-      required FontWeight fontWeight,
-      required Color color,
-      double? letterSpacing,
-      double? height,
-    }) => TextStyle(
+  static TextTheme _buildTextTheme(KivoColors c) {
+    TextStyle hind(double size, FontWeight weight, Color color) => TextStyle(
       fontFamily: fontFamily,
-      fontSize: fontSize,
-      fontWeight: fontWeight,
+      fontSize: size,
+      fontWeight: weight,
       color: color,
-      letterSpacing: letterSpacing,
-      height: height,
+      height: 1.2,
     );
 
     return TextTheme(
-      displayLarge: inter(
-        fontSize: 52,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-        letterSpacing: -2.5,
-        height: 1.04,
-      ),
-      headlineLarge: inter(
-        fontSize: 34,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-        letterSpacing: -1.15,
-      ),
-      headlineMedium: inter(
-        fontSize: 26,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-        letterSpacing: -0.3,
-      ),
-      titleLarge: inter(
-        fontSize: 22,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-        letterSpacing: -0.3,
-      ),
-      titleMedium: inter(
-        fontSize: 19,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-      ),
-      titleSmall: inter(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: onSurface,
-      ),
-      bodyLarge: inter(
-        fontSize: 18,
-        fontWeight: FontWeight.w400,
-        color: onSurface,
-      ),
-      bodyMedium: inter(
-        fontSize: 16,
-        fontWeight: FontWeight.w400,
-        color: onSurfaceVariant,
-      ),
-      bodySmall: inter(
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
-        color: onSurfaceVariant,
-      ),
-      labelLarge: inter(
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
-        color: onSurface,
-      ),
+      displayLarge: hind(
+        28,
+        FontWeight.w700,
+        c.text,
+      ).copyWith(height: 1.05, letterSpacing: -0.3),
+      headlineLarge: hind(22, FontWeight.w700, c.text),
+      headlineMedium: hind(17, FontWeight.w600, c.text),
+      titleLarge: hind(17, FontWeight.w600, c.text),
+      titleMedium: hind(14, FontWeight.w600, c.text),
+      titleSmall: hind(14, FontWeight.w600, c.text),
+      bodyLarge: hind(14, FontWeight.w500, c.text),
+      bodyMedium: hind(12, FontWeight.w500, c.muted),
+      bodySmall: hind(12, FontWeight.w500, c.muted),
+      labelLarge: hind(14, FontWeight.w600, c.text),
     );
   }
 }

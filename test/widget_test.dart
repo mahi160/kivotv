@@ -14,13 +14,16 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: SizedBox(
-              width: 220,
-              height: 156,
-              child: ChannelCard(
-                channel: const Channel(id: '1', name: 'Star Jalsha', url: ''),
-                autofocus: true,
-                onTap: () => opened = true,
+            child: Builder(
+              builder: (context) => SizedBox(
+                width: 220,
+                // The height the home grid gives a tile this wide.
+                height: channelCardHeight(context, 220),
+                child: ChannelCard(
+                  channel: const Channel(id: '1', name: 'Star Jalsha', url: ''),
+                  autofocus: true,
+                  onTap: () => opened = true,
+                ),
               ),
             ),
           ),

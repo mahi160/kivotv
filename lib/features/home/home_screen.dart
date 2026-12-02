@@ -4,16 +4,64 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/back_guard.dart';
+import '../../core/bangla.dart';
+import '../../core/language.dart';
 import '../../core/router/app_router.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/app_nav_bar.dart';
-import '../../core/widgets/settings_drawer.dart';
+import '../../core/widgets/channel_card.dart';
+import '../../core/widgets/channel_logo.dart';
+import '../../core/widgets/focus_ring.dart';
+import '../../core/widgets/focusable_tap.dart';
+import '../../core/widgets/remote_key.dart';
 import '../../core/widgets/tv_button.dart';
-import '../../core/widgets/tv_channel_row.dart';
 import '../../models/channel.dart';
 import '../../providers/channel_lineup_provider.dart';
 import '../../providers/dashboard_provider.dart';
-import 'guide_artwork.dart';
+
+/// A rail entry: Favourites, All, or one channel group.
+class _Shelf {
+  const _Shelf(this.id, this.label, this.channels);
+
+  final String id;
+  final String label;
+  final List<Channel> channels;
+
+  bool get isFavourites => id == _favouritesId;
+}
+
+const _favouritesId = 'favourites';
+const _allId = 'all';
+const _columns = 5;
+
+final _shelvesProvider = Provider.autoDispose((ref) {
+  final lineup = ref.watch(
+    channelLineupProvider.select((state) => state.value),
+  );
+  final channels = lineup?.all ?? const <Channel>[];
+  final groups = <String, List<Channel>>{};
+  final favourites = <Channel>[];
+  final numbers = <String, int>{};
+  for (final (i, channel) in channels.indexed) {
+    numbers[channel.url] = i + 1;
+    final group = channel.group?.trim();
+    (groups[group == null || group.isEmpty ? 'Other' : group] ??= []).add(
+      channel,
+    );
+    if (channel.isFavorite) favourites.add(channel);
+  }
+  return (
+    shelves: [
+      if (favourites.isNotEmpty)
+        _Shelf(_favouritesId, 'Favourites', favourites),
+      if (channels.isNotEmpty) _Shelf(_allId, 'All', channels),
+      for (final MapEntry(:key, :value) in groups.entries)
+        _Shelf('group:$key', key, value),
+    ],
+    numbers: numbers,
+  );
+});
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -22,42 +70,49 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-final _guideSectionsProvider = Provider.autoDispose((ref) {
-  final lineup = ref.watch(
-    channelLineupProvider.select((state) => state.value),
-  );
-  final channels = lineup?.all ?? const <Channel>[];
-  final groups = <String, List<Channel>>{};
-  final favourites = <Channel>[];
-  for (final channel in channels) {
-    final group = channel.group?.trim();
-    (groups[group == null || group.isEmpty ? 'Other' : group] ??= []).add(
-      channel,
-    );
-    if (channel.isFavorite) favourites.add(channel);
-  }
-  return (groups: groups, favourites: favourites);
-});
-
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _backGuard = BackGuard();
   final _searchFocus = FocusNode(debugLabel: 'Search');
   final _settingsFocus = FocusNode(debugLabel: 'Settings');
-  final _firstChannel = FocusNode(debugLabel: 'First live channel');
-  String? _group;
+  final _resumeFocus = FocusNode(debugLabel: 'Watch again');
+  final _firstTile = FocusNode(debugLabel: 'First channel');
+  final _railArea = FocusNode(canRequestFocus: false, skipTraversal: true);
+  final _gridArea = FocusNode(canRequestFocus: false, skipTraversal: true);
+  final _railFocus = <String, FocusNode>{};
+  final _grid = ScrollController();
+  String _shelf = _allId;
+  int _tile = 0;
 
   @override
   void dispose() {
-    _searchFocus.dispose();
-    _settingsFocus.dispose();
-    _firstChannel.dispose();
+    for (final node in [
+      _searchFocus,
+      _settingsFocus,
+      _resumeFocus,
+      _firstTile,
+      _railArea,
+      _gridArea,
+      ..._railFocus.values,
+    ]) {
+      node.dispose();
+    }
+    _grid.dispose();
     super.dispose();
+  }
+
+  FocusNode _railNode(String id) =>
+      _railFocus[id] ??= FocusNode(debugLabel: 'Group $id');
+
+  void _select(String id) {
+    if (id == _shelf) return;
+    setState(() => _shelf = id);
+    if (_grid.hasClients) _grid.jumpTo(0);
   }
 
   void _restoreFocus(FocusNode? opener) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      for (final node in [opener, _firstChannel, _searchFocus]) {
+      for (final node in [opener, _firstTile, _searchFocus]) {
         if (node != null && node.parent != null && node.canRequestFocus) {
           node.requestFocus();
           return;
@@ -87,7 +142,83 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _search() =>
       _returnTo(context.push<void>(AppRoutes.search), _searchFocus);
 
-  void _settings() => _returnTo(showSettings(context), _settingsFocus);
+  void _settings() =>
+      _returnTo(context.push<void>(AppRoutes.settings), _settingsFocus);
+
+  // ── D-pad between areas ───────────────────────────────────────────────────
+  // Directional focus works inside the rail and the grid; moves between areas
+  // are explicit so the remote never jumps somewhere surprising.
+
+  bool _go(FocusNode node) {
+    if (node.context == null || !node.canRequestFocus) return false;
+    node.requestFocus();
+    return true;
+  }
+
+  void _toFirstTile() {
+    if (_grid.hasClients && _grid.offset > 0) {
+      _grid.jumpTo(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _go(_firstTile));
+    } else {
+      _go(_firstTile);
+    }
+  }
+
+  bool _toRail() => _go(_railNode(_shelf));
+
+  bool _toTop() => _go(_searchFocus);
+
+  KeyEventResult _onKey(
+    FocusNode _,
+    KeyEvent event, {
+    required List<_Shelf> shelves,
+  }) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final up = key == LogicalKeyboardKey.arrowUp;
+    final down = key == LogicalKeyboardKey.arrowDown;
+    final left = key == LogicalKeyboardKey.arrowLeft;
+    final right = key == LogicalKeyboardKey.arrowRight;
+    if (!(up || down || left || right)) return KeyEventResult.ignored;
+
+    var handled = false;
+    if (_searchFocus.hasPrimaryFocus || _settingsFocus.hasPrimaryFocus) {
+      if (down) {
+        if (!_go(_resumeFocus)) _toRailOrTile();
+        handled = true;
+      }
+      handled |= left && _searchFocus.hasPrimaryFocus;
+      handled |= right && _settingsFocus.hasPrimaryFocus;
+    } else if (_resumeFocus.hasPrimaryFocus) {
+      if (up) _toTop();
+      if (down) _toFirstTile();
+      if (left) _toRail();
+      handled = true;
+    } else if (_railArea.hasFocus) {
+      final index = shelves.indexWhere((s) => s.id == _shelf);
+      if (up && index <= 0) handled = _toTop();
+      if (down && index >= shelves.length - 1) handled = true;
+      if (right) {
+        _toFirstTile();
+        handled = true;
+      }
+      handled |= left;
+    } else if (_gridArea.hasFocus) {
+      if (up && _tile < _columns) handled = _go(_resumeFocus) || _toTop();
+      if (left && _tile % _columns == 0) handled = _toRail();
+    }
+    return handled ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  bool _toRailOrTile() {
+    if (_firstTile.context != null) {
+      _toFirstTile();
+      return true;
+    }
+    return _toRail();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,11 +227,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final ready =
         (lineup.hasValue || lineup.hasError) &&
         (recent.hasValue || recent.hasError);
-    final all = lineup.value?.all ?? const <Channel>[];
-    final sections = ref.watch(_guideSectionsProvider);
-    ref.listen(_guideSectionsProvider, (_, next) {
-      if (_group != null && !next.groups.containsKey(_group)) {
-        setState(() => _group = null);
+    final (:shelves, :numbers) = ref.watch(_shelvesProvider);
+    ref.listen(_shelvesProvider, (_, next) {
+      if (!next.shelves.any((s) => s.id == _shelf)) {
+        setState(() => _shelf = _allId);
       }
     });
     Channel? resume;
@@ -108,16 +238,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       resume = lineup.value?[watched.url];
       if (resume != null) break;
     }
-    final recentChannel = resume;
-    final titleStyle = Theme.of(context).textTheme.headlineMedium;
+    final resumeChannel = resume;
+    final shelf = shelves.where((s) => s.id == _shelf).firstOrNull;
+    final theme = Theme.of(context);
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || _backGuard.swallow) return;
-        if (_group != null) {
-          setState(() => _group = null);
-          _restoreFocus(_firstChannel);
+        if (_shelf != _allId) {
+          _select(_allId);
+          _restoreFocus(_firstTile);
           _backGuard.arm();
         } else {
           SystemNavigator.pop();
@@ -127,101 +258,307 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.tvEdgeSm,
+              AppSpacing.tvEdge,
+              AppSpacing.tvTop,
+              AppSpacing.tvEdge,
               AppSpacing.sm,
-              AppSpacing.tvEdgeSm,
-              AppSpacing.md,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppNavBar(
-                  searchFocusNode: _searchFocus,
-                  settingsFocusNode: _settingsFocus,
-                  onOpenMenu: _settings,
-                  onSearch: _search,
-                ),
-                const SizedBox(height: AppSpacing.tvHeaderGap),
-                if (!ready || all.isEmpty)
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (node, event) =>
+                  _onKey(node, event, shelves: shelves),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppNavBar(
+                    searchFocusNode: _searchFocus,
+                    settingsFocusNode: _settingsFocus,
+                    onSettings: _settings,
+                    onSearch: _search,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
                   Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            !ready
-                                ? 'Loading channels…'
+                    child: !ready || shelf == null
+                        ? _EmptyState(
+                            message: !ready
+                                ? context.tr(
+                                    'Loading channels…',
+                                    'চ্যানেল আসছে…',
+                                  )
                                 : lineup.hasError
-                                ? 'Couldn’t load channels'
-                                : 'No channels available',
-                            style: titleStyle,
-                          ),
-                          if (ready) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            TvButton(
-                              autofocus: true,
-                              onTap: _search,
-                              child: const Text('Search channels'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  )
-                else ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (recentChannel != null) ...[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Watch again', style: titleStyle),
-                              const SizedBox(height: AppSpacing.xs),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TvChannelRow(
-                                      key: const ValueKey('resume'),
-                                      channel: recentChannel,
-                                      autofocus: true,
-                                      onOpen: () => _open(recentChannel),
-                                    ),
+                                ? context.tr(
+                                    'Couldn’t load channels',
+                                    'চ্যানেল আনা যায়নি',
+                                  )
+                                : context.tr(
+                                    'No channels available',
+                                    'কোনো চ্যানেল নেই',
                                   ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  const ResumeSignal(),
-                                ],
+                            onSearch: ready ? _search : null,
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: 190,
+                                child: Focus(
+                                  focusNode: _railArea,
+                                  child: _Rail(
+                                    shelves: shelves,
+                                    selected: _shelf,
+                                    nodeFor: _railNode,
+                                    onFocus: _select,
+                                    onOpen: _toFirstTile,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 26),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (resumeChannel != null) ...[
+                                      _ResumeCard(
+                                        channel: resumeChannel,
+                                        focusNode: _resumeFocus,
+                                        onOpen: () => _open(resumeChannel),
+                                      ),
+                                      const SizedBox(height: 22),
+                                    ],
+                                    BiLabel(
+                                      shelf.label,
+                                      banglaGroups[shelf.label],
+                                      style: theme.textTheme.headlineMedium,
+                                    ),
+                                    Expanded(
+                                      child: Focus(
+                                        focusNode: _gridArea,
+                                        child: _Grid(
+                                          channels: shelf.channels,
+                                          numbers: numbers,
+                                          controller: _grid,
+                                          firstTile: _firstTile,
+                                          autofocus: resumeChannel == null,
+                                          onFocus: (i) => _tile = i,
+                                          onOpen: (channel) => _open(
+                                            channel,
+                                            favouriteUrls: shelf.isFavourites
+                                                ? [
+                                                    for (final c
+                                                        in shelf.channels)
+                                                      c.url,
+                                                  ]
+                                                : null,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.message, this.onSearch});
+
+  final String message;
+  final VoidCallback? onSearch;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message, style: Theme.of(context).textTheme.headlineMedium),
+        if (onSearch case final search?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          TvButton(
+            autofocus: true,
+            primary: true,
+            icon: Icons.search_rounded,
+            onTap: search,
+            child: Text(context.tr('Search channels', 'চ্যানেল খুঁজুন')),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Channel groups. Moving onto a group shows its channels straight away.
+class _Rail extends StatelessWidget {
+  const _Rail({
+    required this.shelves,
+    required this.selected,
+    required this.nodeFor,
+    required this.onFocus,
+    required this.onOpen,
+  });
+
+  final List<_Shelf> shelves;
+  final String selected;
+  final FocusNode Function(String id) nodeFor;
+  final ValueChanged<String> onFocus;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = KivoColors.of(context);
+    return ListView.separated(
+      padding: const EdgeInsets.all(AppSpacing.focusBleed),
+      itemCount: shelves.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 2),
+      itemBuilder: (_, index) {
+        final shelf = shelves[index];
+        final isSelected = shelf.id == selected;
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) {
+            if (focused) onFocus(shelf.id);
+          },
+          child: Semantics(
+            button: true,
+            selected: isSelected,
+            child: FocusableTap(
+              focusNode: nodeFor(shelf.id),
+              onTap: onOpen,
+              builder: (_, focused) {
+                final ink = focused
+                    ? c.ink
+                    : isSelected
+                    ? c.text
+                    : c.muted;
+                return FocusRing(
+                  focused: focused,
+                  child: Container(
+                    height: 35,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: focused
+                          ? c.focus
+                          : isSelected
+                          ? c.panel
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppSpacing.radius),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: BiLabel(
+                              shelf.label,
+                              banglaGroups[shelf.label],
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: ink,
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: AppSpacing.md),
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(
+                          '${shelf.channels.length}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ],
-                      Expanded(
-                        child: _Favourites(
-                          channels: sections.favourites,
-                          onOpen: (channel, urls) =>
-                              _open(channel, favouriteUrls: urls),
-                        ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Watch again": one big button for the last channel watched.
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({
+    required this.channel,
+    required this.focusNode,
+    required this.onOpen,
+  });
+
+  final Channel channel;
+  final FocusNode focusNode;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = KivoColors.of(context);
+    return Semantics(
+      button: true,
+      child: FocusableTap(
+        focusNode: focusNode,
+        autofocus: true,
+        onTap: onOpen,
+        builder: (_, focused) => FocusRing(
+          focused: focused,
+          child: Container(
+            height: 80,
+            padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
+            decoration: BoxDecoration(
+              color: focused ? c.panelHi : c.panel,
+              borderRadius: BorderRadius.circular(AppSpacing.radius),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 71,
+                  child: ExcludeSemantics(
+                    child: LogoCard(logoUrl: channel.logo, name: channel.name),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        channel.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.displayLarge,
+                      ),
+                      const SizedBox(height: 3),
+                      BiLabel(
+                        'You were watching this',
+                        'শেষবার এটা দেখছিলেন',
+                        style: theme.textTheme.bodyMedium,
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text('Live channels', style: titleStyle),
-                  const SizedBox(height: AppSpacing.xs),
-                  Expanded(
-                    child: _LiveGuide(
-                      group: _group,
-                      groups: sections.groups,
-                      channels: sections.groups[_group] ?? all,
-                      autofocus: recentChannel == null,
-                      firstChannel: _firstChannel,
-                      onGroup: (group) => setState(() => _group = group),
-                      onOpen: _open,
-                    ),
-                  ),
-                ],
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                const RemoteKey.label('OK'),
+                const SizedBox(width: 7),
+                BiLabel(
+                  'Watch again',
+                  'আবার দেখুন',
+                  style: theme.textTheme.titleMedium,
+                ),
               ],
             ),
           ),
@@ -231,123 +568,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _Favourites extends StatelessWidget {
-  const _Favourites({required this.channels, required this.onOpen});
-
-  final List<Channel> channels;
-  final void Function(Channel, List<String>) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final typography = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Favourites', style: typography.headlineMedium),
-        const SizedBox(height: AppSpacing.xs),
-        if (channels.isEmpty)
-          Text(
-            'Choose Save while watching to add a favourite.',
-            style: typography.bodyMedium,
-          )
-        else
-          SizedBox(
-            height: 88,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemExtent: AppSpacing.tvRowCardWidth + AppSpacing.xs,
-              itemCount: channels.length,
-              itemBuilder: (_, index) {
-                final channel = channels[index];
-                return Padding(
-                  key: ValueKey(channel.url),
-                  padding: const EdgeInsets.only(right: AppSpacing.xs),
-                  child: TvChannelRow(
-                    channel: channel,
-                    onOpen: () =>
-                        onOpen(channel, [for (final c in channels) c.url]),
-                  ),
-                );
-              },
-              findChildIndexCallback: (key) => _indexForKey(channels, key),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _LiveGuide extends StatelessWidget {
-  const _LiveGuide({
-    required this.group,
-    required this.groups,
+/// The logos are the content, so tiles are just logo, number and name.
+class _Grid extends StatelessWidget {
+  const _Grid({
     required this.channels,
+    required this.numbers,
+    required this.controller,
+    required this.firstTile,
     required this.autofocus,
-    required this.firstChannel,
-    required this.onGroup,
+    required this.onFocus,
     required this.onOpen,
   });
 
-  final String? group;
-  final Map<String, List<Channel>> groups;
   final List<Channel> channels;
+  final Map<String, int> numbers;
+  final ScrollController controller;
+  final FocusNode firstTile;
   final bool autofocus;
-  final FocusNode firstChannel;
-  final ValueChanged<String?> onGroup;
+  final ValueChanged<int> onFocus;
   final ValueChanged<Channel> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final labels = <String?>[null, ...groups.keys];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView.builder(
-            itemCount: labels.length,
-            itemBuilder: (_, index) {
-              final label = labels[index];
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: TvButton(
-                  navigation: true,
-                  selected: label == group,
-                  onTap: () => onGroup(label),
-                  child: Text(
-                    label ?? 'All channels',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          flex: 3,
-          child: ListView.builder(
-            key: PageStorageKey(group),
+    // Room for the focus ring and the 5% focus scale at the grid's edges.
+    const bleed = 10.0;
+    const gap = 14.0;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tileWidth = (box.maxWidth - gap * (_columns - 1)) / _columns;
+        return OverflowBox(
+          minWidth: box.maxWidth + bleed * 2,
+          maxWidth: box.maxWidth + bleed * 2,
+          child: GridView.builder(
+            controller: controller,
+            padding: const EdgeInsets.all(bleed),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: _columns,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: 12,
+              mainAxisExtent: channelCardHeight(context, tileWidth),
+            ),
             itemCount: channels.length,
             itemBuilder: (_, index) {
               final channel = channels[index];
-              return TvChannelRow(
+              return Focus(
                 key: ValueKey(channel.url),
-                channel: channel,
-                focusNode: index == 0 ? firstChannel : null,
-                autofocus: index == 0 && autofocus,
-                onOpen: () => onOpen(channel),
+                canRequestFocus: false,
+                skipTraversal: true,
+                onFocusChange: (focused) {
+                  if (focused) onFocus(index);
+                },
+                child: ChannelCard(
+                  channel: channel,
+                  number: numbers[channel.url],
+                  focusNode: index == 0 ? firstTile : null,
+                  autofocus: index == 0 && autofocus,
+                  onTap: () => onOpen(channel),
+                ),
               );
             },
-            findChildIndexCallback: (key) => _indexForKey(channels, key),
+            findChildIndexCallback: (key) {
+              final index = channels.indexWhere(
+                (channel) => ValueKey(channel.url) == key,
+              );
+              return index < 0 ? null : index;
+            },
           ),
-        ),
-      ],
+        );
+      },
     );
   }
-}
-
-int? _indexForKey(List<Channel> channels, Key key) {
-  final index = channels.indexWhere((channel) => ValueKey(channel.url) == key);
-  return index < 0 ? null : index;
 }

@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/remote_key.dart';
+import '../playback_session.dart';
 
 /// Passive status widgets shown over the video surface: buffering spinner,
-/// stream-error panel, and the auto-skip toast.
+/// stream-error panel, typed channel number and the auto-skip toast.
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Buffering indicator
@@ -19,35 +21,32 @@ class BufferingIndicator extends StatelessWidget {
   /// repaint only the label, not the player screen.
   final ValueListenable<double> speedBytesPerSec;
 
-  static String _label(double v) {
-    if (v <= 0) return 'Loading channel…';
-    if (v < 1024 * 1024) return '${(v / 1024).toStringAsFixed(0)} KB/s';
-    return '${(v / (1024 * 1024)).toStringAsFixed(1)} MB/s';
-  }
+  static String _speed(double v) => v < 1024 * 1024
+      ? '${(v / 1024).toStringAsFixed(0)} KB/s'
+      : '${(v / (1024 * 1024)).toStringAsFixed(1)} MB/s';
 
   @override
   Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
     return Center(
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: AppColors.darkBackground,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          color: c.night,
+          borderRadius: BorderRadius.circular(AppSpacing.radius),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(
-              color: AppColors.accent,
-              strokeWidth: 2.5,
-            ),
+            CircularProgressIndicator(color: c.text, strokeWidth: 2.5),
             const SizedBox(height: AppSpacing.sm),
             ValueListenableBuilder<double>(
               valueListenable: speedBytesPerSec,
               builder: (context, speed, _) => Text(
-                speed > 0
-                    ? 'Loading channel…  ${_label(speed)}'
-                    : _label(speed),
+                [
+                  context.tr('Loading channel…', 'চ্যানেল আসছে…'),
+                  if (speed > 0) _speed(speed),
+                ].join('  '),
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
@@ -66,16 +65,17 @@ class StreamErrorView extends StatelessWidget {
   const StreamErrorView({
     super.key,
     required this.channelName,
-    required this.message,
+    required this.error,
   });
 
   final String channelName;
-  final String message;
+  final PlaybackError error;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ColoredBox(
-      color: AppColors.darkBackground,
+      color: KivoColors.of(context).night,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -84,9 +84,10 @@ class StreamErrorView extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                BiLabel(
                   'Channel unavailable',
-                  style: Theme.of(context).textTheme.headlineLarge,
+                  'চ্যানেলটি চলছে না',
+                  style: theme.textTheme.headlineLarge,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
@@ -94,21 +95,39 @@ class StreamErrorView extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  message,
+                  switch (error) {
+                    PlaybackError.channelUnavailable => context.tr(
+                      'This channel is unavailable.',
+                      'এই চ্যানেলটি পাওয়া যাচ্ছে না।',
+                    ),
+                    PlaybackError.noWorkingChannel => context.tr(
+                      'No working channel found.',
+                      'চলছে এমন কোনো চ্যানেল পাওয়া যায়নি।',
+                    ),
+                  },
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Press OK to retry, or Up or Down to change channel.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge,
+                RemoteHintBar(
+                  hints: [
+                    RemoteHint(
+                      const RemoteKey.label('OK'),
+                      'Try again',
+                      'আবার চেষ্টা',
+                    ),
+                    RemoteHint(
+                      const RemoteKey.icon(Icons.unfold_more_rounded),
+                      'Change channel',
+                      'চ্যানেল বদলান',
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -120,7 +139,7 @@ class StreamErrorView extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Auto-skip toast
+//  Channel number entry
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Big channel number shown while the user types digits on the remote.
@@ -130,53 +149,57 @@ class ChannelNumberEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.darkBackground,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.darkBorder),
+        color: c.night,
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
       ),
       child: Text(
         digits,
-        style: const TextStyle(
-          fontFamily: AppTheme.fontFamily,
-          color: Colors.white,
+        style: TextStyle(
+          color: c.text,
           fontSize: 44,
           fontWeight: FontWeight.w700,
           letterSpacing: 2,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Auto-skip toast
+// ─────────────────────────────────────────────────────────────────────────────
+
 class AutoSkipToast extends StatelessWidget {
-  const AutoSkipToast({super.key, required this.message});
-  final String message;
+  const AutoSkipToast({super.key, required this.channelName});
+  final String channelName;
 
   @override
   Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.darkBackground,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.darkBorder),
+        color: c.night,
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.skip_next_rounded, size: 16, color: Colors.white54),
+          Icon(Icons.skip_next_rounded, size: 16, color: c.muted),
           const SizedBox(width: 8),
           Text(
-            message,
-            style: const TextStyle(
-              fontFamily: AppTheme.fontFamily,
-              color: Colors.white70,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+            context.tr(
+              'Skipped · $channelName unavailable',
+              'বাদ দেওয়া হলো · $channelName চলছে না',
             ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(color: c.muted),
           ),
         ],
       ),

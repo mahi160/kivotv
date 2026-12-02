@@ -8,11 +8,13 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/back_guard.dart';
+import '../../core/language.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/channel.dart';
 import '../../providers/audio_delay_provider.dart';
 import '../../providers/channel_lineup_provider.dart';
+import '../../providers/palette_provider.dart';
 import '../../providers/repository_provider.dart';
 import '../../services/player_tuning.dart';
 import 'playback_session.dart';
@@ -96,7 +98,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   final _playFocusNode = FocusNode();
   final _listFocusNode = FocusNode();
   final _sidebarScopeNode = FocusScopeNode();
-  static final _playerTheme = AppTheme.dark();
 
   // ── back navigation ────────────────────────────────────────────────────────
   // Guards against TV firmware delivering KEYCODE_BACK twice (see BackGuard).
@@ -241,8 +242,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Couldn’t update favourites. Try again.'),
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Couldn’t update favourites. Try again.',
+                'প্রিয় তালিকা বদলানো যায়নি। আবার চেষ্টা করুন।',
+              ),
+            ),
           ),
         );
       }
@@ -441,15 +447,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return KeyEventResult.handled;
     }
 
-    // Up/Down browse controls when the deck has focus, and zap when hidden.
-    if (_showOverlay &&
-        !_rootFocus.hasPrimaryFocus &&
-        _session.error == null &&
-        (key == LogicalKeyboardKey.arrowUp ||
-            key == LogicalKeyboardKey.arrowDown)) {
-      _scheduleOverlayHide();
-      return KeyEventResult.ignored;
-    }
+    // Up/Down always change channel: the deck is one row, so they have no
+    // other job and the remote behaves the same with controls shown or hidden.
     if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.channelUp) {
       _playNext();
@@ -555,7 +554,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 Positioned.fill(
                   child: StreamErrorView(
                     channelName: currentChannel.name,
-                    message: error,
+                    error: error,
                   ),
                 ),
 
@@ -581,8 +580,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         onTogglePlayback: _session.player.playOrPause,
                         drift: _session.drift,
                         onSync: () => snapToLiveEdge(_session.player),
-                        onPrevious: _playPrevious,
-                        onNext: _playNext,
                         onInteraction: _scheduleOverlayHide,
                         onBack: _handleBack,
                         onToggleList: _openChannelList,
@@ -658,14 +655,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 bottom: 80,
                 child: Center(
                   child: AnimatedOpacity(
-                    opacity: _session.autoSkipToast != null ? 1.0 : 0.0,
+                    opacity: _session.autoSkippedChannel != null ? 1.0 : 0.0,
                     duration: const Duration(milliseconds: 200),
-                    // lastAutoSkipMessage keeps the text alive during
+                    // lastAutoSkippedChannel keeps the text alive during
                     // fade-out so it doesn't vanish before opacity reaches 0.
                     child: AutoSkipToast(
-                      message:
-                          _session.autoSkipToast ??
-                          _session.lastAutoSkipMessage ??
+                      channelName:
+                          _session.autoSkippedChannel ??
+                          _session.lastAutoSkippedChannel ??
                           '',
                     ),
                   ),
@@ -676,6 +673,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ),
       ),
     );
-    return Theme(data: _playerTheme, child: screen);
+    // Always the dark variant: video reads best against a dark deck.
+    return Theme(
+      data: AppTheme.dark(ref.watch(paletteProvider)),
+      child: screen,
+    );
   }
 }

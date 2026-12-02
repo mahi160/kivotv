@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kivo/core/db/database_service.dart';
 import 'package:kivo/core/router/app_router.dart';
+import 'package:kivo/core/theme/app_colors.dart';
 import 'package:kivo/core/theme/app_theme.dart';
 import 'package:kivo/features/home/home_screen.dart';
 import 'package:kivo/features/search/search_screen.dart';
+import 'package:kivo/features/settings/settings_screen.dart';
 import 'package:kivo/models/channel.dart';
 import 'package:kivo/providers/channel_lineup_provider.dart';
 import 'package:kivo/providers/dashboard_provider.dart';
+import 'package:kivo/providers/palette_provider.dart';
 import 'package:kivo/providers/repository_provider.dart';
 import 'package:kivo/services/playlist_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,9 +49,9 @@ void main() {
       history: true,
       onPlayback: requests.add,
     );
-    final guideY = tester.getTopLeft(find.text('Live channels')).dy;
-    expect(tester.getTopLeft(find.text('Watch again')).dy, lessThan(guideY));
-    expect(tester.getTopLeft(find.text('Favourites')).dy, lessThan(guideY));
+    final gridY = tester.getTopLeft(find.text(_news.name)).dy;
+    expect(tester.getTopLeft(find.text('Watch again')).dy, lessThan(gridY));
+    expect(find.text('Favourites'), findsOneWidget);
 
     await _ok(tester);
     expect(find.text('Playing ${_sport.name}'), findsOneWidget);
@@ -57,8 +60,11 @@ void main() {
     await _ok(tester);
     expect(find.text('Playing ${_sport.name}'), findsOneWidget);
 
+    // Resume → rail (All) → Favourites → its first channel.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await _move(tester, LogicalKeyboardKey.arrowLeft);
+    await _move(tester, LogicalKeyboardKey.arrowUp);
     await _move(tester, LogicalKeyboardKey.arrowRight);
     await _ok(tester);
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
@@ -77,6 +83,8 @@ void main() {
         tester.element(find.byType(HomeScreen)),
         listen: false,
       );
+      await _move(tester, LogicalKeyboardKey.arrowLeft);
+      await _move(tester, LogicalKeyboardKey.arrowUp);
       await _move(tester, LogicalKeyboardKey.arrowRight);
       await _ok(tester);
       expect(find.text('Playing ${_news.name}'), findsOneWidget);
@@ -88,10 +96,7 @@ void main() {
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(
-        find.text('Choose Save while watching to add a favourite.'),
-        findsOneWidget,
-      );
+      expect(find.text('Favourites'), findsNothing);
       await _ok(tester);
       expect(find.text('Playing ${_news.name}'), findsOneWidget);
     },
@@ -110,7 +115,8 @@ void main() {
         ),
     ];
     await _mountHome(tester, size: const Size(800, 450), lineup: lineup);
-    for (var i = 1; i < lineup.length; i++) {
+    // Five per row: the last channel starts the eighth row.
+    for (var row = 1; row < 8; row++) {
       await _move(tester, LogicalKeyboardKey.arrowDown);
     }
     await _ok(tester);
@@ -122,12 +128,8 @@ void main() {
   ) async {
     await _mountHome(tester, size: const Size(960, 540));
 
-    expect(find.text('All channels'), findsOneWidget);
+    expect(find.text('All'), findsNWidgets(2));
     expect(find.text('Watch again'), findsNothing);
-    expect(
-      find.text('Choose Save while watching to add a favourite.'),
-      findsOneWidget,
-    );
     await _ok(tester);
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
 
@@ -147,12 +149,11 @@ void main() {
       onPlayback: requests.add,
     );
 
+    // First channel → rail (All) → News; OK on a group moves into its grid.
     await _move(tester, LogicalKeyboardKey.arrowLeft);
     await _move(tester, LogicalKeyboardKey.arrowDown);
-    await _ok(tester);
     expect(find.text(_sport.name), findsNothing);
-
-    await _move(tester, LogicalKeyboardKey.arrowRight);
+    await _ok(tester);
     await _ok(tester);
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
     expect(requests.single.favouriteUrls, isNull);
@@ -252,13 +253,27 @@ void main() {
     await _move(tester, LogicalKeyboardKey.arrowUp);
     await _move(tester, LogicalKeyboardKey.arrowRight);
     await _ok(tester);
-    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('Colour theme'), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Preferences'), findsNothing);
+    expect(find.text('Colour theme'), findsNothing);
     await _ok(tester);
-    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('Colour theme'), findsOneWidget);
+  });
+
+  testWidgets('OK on a colour theme selects it', (tester) async {
+    await _mountHome(tester, size: const Size(960, 540));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jamun'));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsScreen)),
+      listen: false,
+    );
+    expect(container.read(paletteProvider), KivoPalette.jamun);
+    expect(find.text('In use'), findsOneWidget);
   });
 }
 
@@ -288,6 +303,10 @@ Future<DatabaseService> _mountHome(
     routes: [
       GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
       GoRoute(path: AppRoutes.search, builder: (_, _) => const SearchScreen()),
+      GoRoute(
+        path: AppRoutes.settings,
+        builder: (_, _) => const SettingsScreen(),
+      ),
       GoRoute(
         path: AppRoutes.player,
         builder: (_, state) {

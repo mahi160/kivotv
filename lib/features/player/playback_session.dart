@@ -9,6 +9,9 @@ import '../../services/playlist_repository.dart';
 import '../../services/stream_resolver.dart';
 import 'drift_tracker.dart';
 
+/// Why playback stopped for good; the UI words it in the chosen language.
+enum PlaybackError { channelUnavailable, noWorkingChannel }
+
 /// Owns everything about *playing one channel and zapping through a list*:
 /// the [Player], stream resolution, the load-generation
 /// guard, the stall watchdog, auto-skip-on-failure, the one-shot mid-watch
@@ -75,14 +78,15 @@ class PlaybackSession extends ChangeNotifier {
   /// (auto-skips don't count), for last-channel recall.
   Channel? _previousChannel;
 
-  String? _error;
-  String? get error => _error;
+  PlaybackError? _error;
+  PlaybackError? get error => _error;
 
-  String? autoSkipToast;
+  /// Name of the channel just auto-skipped, while its toast is showing.
+  String? autoSkippedChannel;
 
-  /// Last shown auto-skip message, kept alive after [autoSkipToast] clears so
+  /// Last auto-skipped channel, kept alive after [autoSkippedChannel] clears so
   /// the toast widget's text doesn't vanish before its fade-out finishes.
-  String? lastAutoSkipMessage;
+  String? lastAutoSkippedChannel;
   Timer? _toastTimer;
 
   int _loadGeneration = 0;
@@ -317,12 +321,12 @@ class PlaybackSession extends ChangeNotifier {
     final zapList = zapListProvider();
     if (zapList.length < 2) {
       stop();
-      _setError('This channel is unavailable.');
+      _setError(PlaybackError.channelUnavailable);
       return;
     }
     if (_autoSkipCount >= zapList.length) {
       stop();
-      _setError('No working channel found.');
+      _setError(PlaybackError.noWorkingChannel);
       return;
     }
 
@@ -334,19 +338,19 @@ class PlaybackSession extends ChangeNotifier {
 
   void _showAutoSkipToast(String channelName) {
     _toastTimer?.cancel();
-    lastAutoSkipMessage = 'Skipped · $channelName unavailable';
-    autoSkipToast = lastAutoSkipMessage;
+    lastAutoSkippedChannel = channelName;
+    autoSkippedChannel = channelName;
     notifyListeners();
     _toastTimer = Timer(const Duration(seconds: 3), () {
       if (_disposed) return;
-      autoSkipToast = null;
+      autoSkippedChannel = null;
       notifyListeners();
     });
   }
 
-  void _setError(String? message) {
-    if (_error == message) return;
-    _error = message;
+  void _setError(PlaybackError? error) {
+    if (_error == error) return;
+    _error = error;
     notifyListeners();
   }
 

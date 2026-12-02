@@ -2,64 +2,114 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
-/// Displays a channel logo from a URL with a graceful fallback icon.
+String channelInitials(String name) => name
+    .split(RegExp(r'\s+'))
+    .where((word) => word.isNotEmpty)
+    .take(2)
+    .map((word) => word.characters.first)
+    .join()
+    .toUpperCase();
+
+/// A channel's logo on a white card, sized by its parent's width.
 ///
-/// - Caches images in memory + disk via [CachedNetworkImage].
-/// - Falls back to [Icons.live_tv_rounded] when [logoUrl] is null or fails.
-/// - [size] controls both width and height.
-/// - [borderRadius] defaults to 12.
-class ChannelLogo extends StatelessWidget {
-  const ChannelLogo({
-    super.key,
-    required this.logoUrl,
-    this.size = 48,
-    this.borderRadius = 12,
-    this.backgroundColor,
-  });
+/// iptvidn artwork is a 155×174 card with the channel name printed under the
+/// logo; the card is cropped to the logo area so the name isn't shown twice.
+/// Missing or broken logos fall back to the channel's initials.
+class LogoCard extends StatelessWidget {
+  const LogoCard({super.key, required this.logoUrl, required this.name});
 
   final String? logoUrl;
-  final double size;
-  final double borderRadius;
-  final Color? backgroundColor;
+  final String name;
+
+  static bool _isIptvidn(String url) =>
+      Uri.tryParse(url)?.host.endsWith('iptvidn.com') ?? false;
 
   @override
   Widget build(BuildContext context) {
-    final bg = backgroundColor ?? Colors.white.withValues(alpha: 0.10);
-
-    Widget placeholder() => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(borderRadius),
-      ),
-      child: Icon(
-        Icons.live_tv_rounded,
-        size: size * 0.5,
-        color: AppColors.darkOnSurfaceVariant,
+    final c = KivoColors.of(context);
+    final fallback = ColoredBox(
+      color: c.panelHi,
+      child: Center(
+        child: FittedBox(
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Text(
+              channelInitials(name),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: c.text,
+              ),
+            ),
+          ),
+        ),
       ),
     );
 
-    final url = logoUrl;
-    if (url == null || url.isEmpty) return placeholder();
-
-    // Scale the memory-cache budget by the device's actual pixel ratio so
-    // logos are never stored at a lower resolution than the display renders
-    // them (avoids blurry logos on 3× screens).
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: CachedNetworkImage(
-        imageUrl: url,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        memCacheWidth: (size * dpr).ceil(),
-        memCacheHeight: (size * dpr).ceil(),
-        placeholder: (context, url) =>
-            Container(width: size, height: size, color: bg),
-        errorWidget: (context, url, error) => placeholder(),
+    return AspectRatio(
+      aspectRatio: AppSpacing.logoAspect,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppSpacing.radius),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final url = logoUrl;
+            if (url == null || url.isEmpty) return fallback;
+            final w = box.maxWidth;
+            final h = box.maxHeight;
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            Widget image(double width, BoxFit fit, Widget error) =>
+                CachedNetworkImage(
+                  imageUrl: url,
+                  width: width,
+                  fit: fit,
+                  memCacheWidth: (width * dpr).ceil(),
+                  placeholder: (_, _) => const SizedBox.shrink(),
+                  errorWidget: (_, _, _) => error,
+                );
+            return ColoredBox(
+              color: Colors.white,
+              child: _isIptvidn(url)
+                  ? Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned(
+                          left: -w * .0576,
+                          top: -h * .0684,
+                          width: w * 1.115,
+                          height: w * 1.115 * 174 / 155,
+                          child: image(
+                            w * 1.115,
+                            BoxFit.fitWidth,
+                            // Undo the crop offset so the fallback fills the card.
+                            Padding(
+                              padding: EdgeInsets.only(
+                                left: w * .0576,
+                                top: h * .0684,
+                              ),
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                child: SizedBox(
+                                  width: w,
+                                  height: h,
+                                  child: fallback,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: EdgeInsets.all(w * .06),
+                      child: Center(
+                        child: image(w * .88, BoxFit.contain, fallback),
+                      ),
+                    ),
+            );
+          },
+        ),
       ),
     );
   }

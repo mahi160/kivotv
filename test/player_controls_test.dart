@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivo/core/theme/app_theme.dart';
-import 'package:kivo/core/widgets/focusable_tap.dart';
+import 'package:kivo/core/widgets/focus_ring.dart';
 import 'package:kivo/features/player/drift_tracker.dart';
 import 'package:kivo/features/player/widgets/channel_list_panel.dart';
 import 'package:kivo/features/player/widgets/player_overlay.dart';
@@ -15,67 +15,6 @@ const _channel = Channel(
 );
 
 void main() {
-  testWidgets('labelled player controls are usable from the D-pad', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(960, 540));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final drift = DriftTracker();
-    final playFocus = FocusNode();
-    final listFocus = FocusNode();
-    addTearDown(drift.dispose);
-    addTearDown(playFocus.dispose);
-    addTearDown(listFocus.dispose);
-    var paused = false;
-    var openedChannels = false;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: Scaffold(
-          body: Focus(
-            autofocus: true,
-            child: FocusTraversalGroup(
-              child: PlayerOverlay(
-                channel: _channel,
-                drift: drift,
-                onSync: () {},
-                channelIndex: 0,
-                channelTotal: 4,
-                playing: const Stream.empty(),
-                initialPlaying: true,
-                onTogglePlayback: () => paused = true,
-                onPrevious: () {},
-                onNext: () {},
-                onInteraction: () {},
-                onBack: () {},
-                onToggleList: () => openedChannels = true,
-                onToggleFavorite: () {},
-                playFocusNode: playFocus,
-                listFocusNode: listFocus,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Pause'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
-    playFocus.requestFocus();
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    expect(paused, isTrue);
-    for (var step = 0; step < 2; step++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-    }
-    _expectVisibleFocus(tester, 'Channels');
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    expect(openedChannels, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   for (final size in [
     const Size(960, 540),
     const Size(1280, 720),
@@ -83,7 +22,7 @@ void main() {
   ]) {
     for (final isPlaying in [true, false]) {
       testWidgets(
-        'transport stays centred at $size with playing=$isPlaying and drift',
+        'deck fits and works from the D-pad at $size, playing=$isPlaying',
         (tester) async {
           await tester.binding.setSurfaceSize(size);
           addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -95,6 +34,7 @@ void main() {
           addTearDown(playFocus.dispose);
           addTearDown(listFocus.dispose);
           addTearDown(outerFocus.dispose);
+          var toggled = false;
           var openedChannels = false;
           var wentBack = false;
           var synced = false;
@@ -109,8 +49,9 @@ void main() {
                     child: PlayerOverlay(
                       channel: _channel.copyWith(
                         name:
-                            'A very long current channel name that must never '
-                            'move the centred playback controls out of position',
+                            'A very long current channel name that must '
+                            'never push the controls off screen',
+                        group: 'News',
                       ),
                       drift: drift,
                       onSync: () => synced = true,
@@ -118,9 +59,7 @@ void main() {
                       channelTotal: 42,
                       playing: const Stream.empty(),
                       initialPlaying: isPlaying,
-                      onTogglePlayback: () {},
-                      onPrevious: () {},
-                      onNext: () {},
+                      onTogglePlayback: () => toggled = true,
                       onInteraction: () {},
                       onBack: () => wentBack = true,
                       onToggleList: () => openedChannels = true,
@@ -134,40 +73,37 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final playback = find.ancestor(
-            of: find.text(isPlaying ? 'Pause' : 'Play'),
-            matching: find.byType(FocusableTap),
-          );
-          final beforeDrift = tester.getRect(playback);
-          expect(beforeDrift.center.dx, size.width / 2);
-          for (final label in ['Previous', 'Next']) {
-            final button = find.ancestor(
-              of: find.text(label),
-              matching: find.byType(FocusableTap),
-            );
-            expect(tester.getRect(button).width, beforeDrift.width);
-          }
-          expect(find.text('3 of 42'), findsOneWidget);
+          expect(find.text(isPlaying ? 'Pause' : 'Play'), findsOneWidget);
+          expect(find.text('Add to favourites'), findsOneWidget);
+          expect(find.text('News, channel 3 of 42'), findsOneWidget);
+
           drift.start(() => Duration.zero);
           drift.anchor(const Duration(seconds: 10));
           await tester.pump(const Duration(seconds: 1));
           expect(find.text('Go live'), findsOneWidget);
-          expect(tester.getRect(playback), beforeDrift);
+
           playFocus.requestFocus();
           await tester.pump();
-          expect(tester.getCenter(playback).dx, size.width / 2);
+          _expectFocused(tester, isPlaying ? 'Pause' : 'Play');
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
+          expect(toggled, isTrue);
+
+          // Play → Go live → Channels.
           for (var step = 0; step < 2; step++) {
             await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
             await tester.pump();
           }
           expect(listFocus.hasPrimaryFocus, isTrue);
+          _expectFocused(tester, 'Channels');
           await tester.sendKeyEvent(LogicalKeyboardKey.select);
           expect(openedChannels, isTrue);
+
           for (var step = 0; step < 8; step++) {
             await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
             await tester.pump();
           }
           expect(outerFocus.hasPrimaryFocus, isFalse);
+
           await tester.tap(find.text('Go live'));
           expect(synced, isTrue);
           await tester.tap(find.text('Back'));
@@ -179,7 +115,7 @@ void main() {
   }
 
   testWidgets(
-    'the picker identifies the active channel and OK selects the focused row',
+    'the channel list marks the playing channel and OK selects the focused row',
     (tester) async {
       final scroll = ScrollController();
       final initialFocus = FocusNode();
@@ -214,17 +150,16 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Now watching'), findsOneWidget);
-      expect(find.text(_channel.name), findsNWidgets(2));
+      expect(find.text('Playing'), findsOneWidget);
       expect(find.text('Close'), findsOneWidget);
       initialFocus.requestFocus();
       await tester.pumpAndSettle();
-      _expectVisibleFocus(tester, 'Now watching');
+      _expectFocused(tester, _channel.name);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       expect(selected, _channel);
       closeFocus.requestFocus();
       await tester.pumpAndSettle();
-      _expectVisibleFocus(tester, 'Close');
+      _expectFocused(tester, 'Close');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       expect(closed, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -232,27 +167,12 @@ void main() {
   );
 }
 
-void _expectVisibleFocus(WidgetTester tester, String label) {
-  final button = find.ancestor(
-    of: find.text(label),
-    matching: find.byType(FocusableTap),
+/// The item holding [label] shows the focus ring, and only that item does.
+void _expectFocused(WidgetTester tester, String label) {
+  final rings = tester.widgetList<FocusRing>(find.byType(FocusRing));
+  expect(rings.where((ring) => ring.focused), hasLength(1));
+  final ring = tester.widget<FocusRing>(
+    find.ancestor(of: find.text(label), matching: find.byType(FocusRing)),
   );
-  final surfaces = tester.widgetList<Container>(
-    find.descendant(of: button, matching: find.byType(Container)),
-  );
-  final contrasts = [
-    for (final surface in surfaces)
-      if ((surface.decoration, surface.foregroundDecoration) case (
-        BoxDecoration(color: final fill?),
-        BoxDecoration(border: Border(top: final stroke)),
-      ))
-        _contrast(fill, stroke.color),
-  ];
-  expect(contrasts, [greaterThanOrEqualTo(3)]);
-}
-
-double _contrast(Color fill, Color stroke) {
-  final a = fill.computeLuminance() + .05;
-  final b = stroke.computeLuminance() + .05;
-  return a > b ? a / b : b / a;
+  expect(ring.focused, isTrue);
 }

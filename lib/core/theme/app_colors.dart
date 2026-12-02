@@ -1,79 +1,175 @@
 import 'package:flutter/material.dart';
 
-/// Centralised colour tokens for Kivo.
+/// The colour roles every Kivo screen draws with.
 ///
-/// Cool neutrals keep channel artwork readable; iris marks focus and live TV.
-/// Use the brightness-aware helpers for surfaces shared by both themes.
-typedef Palette = ({Color text1, Color text2, Color border, Color surface});
+/// Each role has one job: [focus] only marks what the remote is on, [live]
+/// only marks live TV and the playing channel. Everything else is a tone of
+/// the palette's ground.
+@immutable
+class KivoColors extends ThemeExtension<KivoColors> {
+  const KivoColors({
+    required this.night,
+    required this.panel,
+    required this.panelHi,
+    required this.text,
+    required this.muted,
+    required this.focus,
+    required this.live,
+    required this.ink,
+  });
 
-abstract final class AppColors {
-  /// Signal iris for focus and active state on dark surfaces.
-  static const accent = Color(0xFFB7C2FF);
-  static const accentBright = Color(0xFFD8DFFF);
+  /// Screen ground.
+  final Color night;
 
-  /// Deeper iris for contrast on light surfaces.
-  static const lightAccent = Color(0xFF454E9B);
-  static const lightAccentFocus = Color(0xFF39438F);
+  /// Resting buttons, cards and the selected group.
+  final Color panel;
 
-  // ── Legacy brand names → mapped onto the accent/neutrals so existing
-  //    widgets keep compiling while picking up the new look. ─────────────────
-  static const oceanDeepBlue = accent;
-  static const goldenDriftwood = accent; // favourite star = accent
+  /// Focused rows and cards that do not fill with [focus].
+  final Color panelHi;
+  final Color text;
 
-  static const oceanPrimary = accent;
+  /// Secondary text, including the Bangla labels.
+  final Color muted;
+  final Color focus;
+  final Color live;
 
-  // ── Dark-mode neutrals ──────────────────────────────────────────────────────
-  static const darkBackground = Color(0xFF0E0F12);
-  static const darkSurface = Color(0xFF191B21);
-  static const darkSurfaceVariant = Color(0xFF272A35);
-  static const darkHeader = darkBackground;
-  static const signalSurface = Color(0xFF20264D);
-  static const darkBorder = Color(0xFF383C4B);
-  static const darkOnSurface = Color(0xFFF4F5FC);
-  static const darkOnSurfaceVariant = Color(0xFFB8BDCF);
+  /// Text and icons on a [focus] or [text] fill.
+  final Color ink;
 
-  // Light-mode neutrals.
-  static const lightBackground = Color(0xFFF3F5FC);
-  static const lightSurface = Color(0xFFFFFFFF);
-  static const lightHeader = lightBackground;
-  static const lightSurfaceVariant = Color(0xFFE0E5F5);
-  static const lightBorder = Color(0xFFB6BED4);
-  static const lightOnSurface = Color(0xFF16192C);
-  static const lightOnSurfaceVariant = Color(0xFF495169);
+  /// Falls back to Paan dark so widgets mounted without [AppTheme] still paint.
+  static KivoColors of(BuildContext context) =>
+      Theme.of(context).extension<KivoColors>() ?? KivoPalette.paan.dark;
 
-  // ── Semantic ────────────────────────────────────────────────────────────────
-  /// Broadcast-red used for LIVE markers and errors.
-  static const error = Color(0xFFE53935);
-  static const success = Color(0xFF34D399);
-
-  // ── UI component colours ─────────────────────────────────────────────────────
-  static const favActive = accent;
-
-  // ── Brightness-aware accent helpers ──────────────────────────────────────────
-  // SINGLE source of truth for the accent + focus highlight, so "what is the
-  // brand colour" and "what is selected" always read the same way in both modes.
-
-  /// The brand accent for the current brightness.
-  static Color primary(bool isDark) => isDark ? accent : lightAccent;
-
-  /// Translucent accent fill (the design's `--kv-primary-sub`).
-  static Color primarySub(bool isDark) =>
-      (isDark ? accent : lightAccent).withValues(alpha: isDark ? 0.12 : 0.10);
-
-  /// The D-pad focus highlight colour.
-  static Color focus(bool isDark) => isDark ? accent : lightAccentFocus;
-
-  /// Translucent accent fill for widgets that tint a background on focus.
-  static Color focusFill(bool isDark) => focus(isDark).withValues(alpha: 0.16);
-
-  // ── Palette bundle ────────────────────────────────────────────────────────
-  // Widgets across the app were each hand-rolling the same five
-  // `isDark ? darkX : lightX` ternaries for text/border/surface. [of] bundles
-  // them so a widget reads `AppColors.of(isDark).text1` instead.
-  static Palette of(bool isDark) => (
-    text1: isDark ? darkOnSurface : lightOnSurface,
-    text2: isDark ? darkOnSurfaceVariant : lightOnSurfaceVariant,
-    border: isDark ? darkBorder : lightBorder,
-    surface: isDark ? darkSurface : lightSurface,
+  @override
+  KivoColors copyWith({
+    Color? night,
+    Color? panel,
+    Color? panelHi,
+    Color? text,
+    Color? muted,
+    Color? focus,
+    Color? live,
+    Color? ink,
+  }) => KivoColors(
+    night: night ?? this.night,
+    panel: panel ?? this.panel,
+    panelHi: panelHi ?? this.panelHi,
+    text: text ?? this.text,
+    muted: muted ?? this.muted,
+    focus: focus ?? this.focus,
+    live: live ?? this.live,
+    ink: ink ?? this.ink,
   );
+
+  @override
+  KivoColors lerp(KivoColors? other, double t) {
+    if (other == null) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t) ?? b;
+    return KivoColors(
+      night: mix(night, other.night),
+      panel: mix(panel, other.panel),
+      panelHi: mix(panelHi, other.panelHi),
+      text: mix(text, other.text),
+      muted: mix(muted, other.muted),
+      focus: mix(focus, other.focus),
+      live: mix(live, other.live),
+      ink: mix(ink, other.ink),
+    );
+  }
+}
+
+/// Colour themes offered in Settings, named after everyday Bengali colour.
+enum KivoPalette {
+  /// Betel-leaf green with marigold focus.
+  paan(
+    label: 'Paan',
+    bangla: 'পান',
+    dark: KivoColors(
+      night: Color(0xFF0F2620),
+      panel: Color(0xFF183A30),
+      panelHi: Color(0xFF23513F),
+      text: Color(0xFFF7F1E3),
+      muted: Color(0xFFB9CBBE),
+      focus: Color(0xFFF5A623),
+      live: Color(0xFFE5483B),
+      ink: Color(0xFF0F2620),
+    ),
+    light: KivoColors(
+      night: Color(0xFFEEF2EC),
+      panel: Color(0xFFFFFFFF),
+      panelHi: Color(0xFFDCE7DF),
+      text: Color(0xFF0F2620),
+      muted: Color(0xFF3F5A4D),
+      focus: Color(0xFF9A5600),
+      live: Color(0xFFC0362B),
+      ink: Color(0xFFFFFFFF),
+    ),
+  ),
+
+  /// Jamun-fruit purple with shapla-pink focus.
+  jamun(
+    label: 'Jamun',
+    bangla: 'জাম',
+    dark: KivoColors(
+      night: Color(0xFF1D1024),
+      panel: Color(0xFF2B1934),
+      panelHi: Color(0xFF3D2549),
+      text: Color(0xFFF8EEF2),
+      muted: Color(0xFFCDB9D3),
+      focus: Color(0xFFFFB2C6),
+      live: Color(0xFFFF5B4D),
+      ink: Color(0xFF1D1024),
+    ),
+    light: KivoColors(
+      night: Color(0xFFF5EFF4),
+      panel: Color(0xFFFFFFFF),
+      panelHi: Color(0xFFEADDE9),
+      text: Color(0xFF25122B),
+      muted: Color(0xFF5C4763),
+      focus: Color(0xFFA3305C),
+      live: Color(0xFFC0362B),
+      ink: Color(0xFFFFFFFF),
+    ),
+  ),
+
+  /// Village-pond teal with saffron focus.
+  pukur(
+    label: 'Pukur',
+    bangla: 'পুকুর',
+    dark: KivoColors(
+      night: Color(0xFF0B2229),
+      panel: Color(0xFF12333C),
+      panelHi: Color(0xFF1A4652),
+      text: Color(0xFFEEF5F3),
+      muted: Color(0xFFA8C4C6),
+      focus: Color(0xFFFF8C42),
+      live: Color(0xFFF2434F),
+      ink: Color(0xFF0B2229),
+    ),
+    light: KivoColors(
+      night: Color(0xFFEDF4F4),
+      panel: Color(0xFFFFFFFF),
+      panelHi: Color(0xFFD5E6E8),
+      text: Color(0xFF0B2229),
+      muted: Color(0xFF3B5A60),
+      focus: Color(0xFFA9461A),
+      live: Color(0xFFC0362B),
+      ink: Color(0xFFFFFFFF),
+    ),
+  );
+
+  const KivoPalette({
+    required this.label,
+    required this.bangla,
+    required this.dark,
+    required this.light,
+  });
+
+  final String label;
+  final String bangla;
+  final KivoColors dark;
+  final KivoColors light;
+
+  KivoColors colors(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
 }

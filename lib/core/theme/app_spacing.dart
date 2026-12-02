@@ -1,7 +1,4 @@
-/// Layout spacing tokens for Kivo.
-///
-/// Use these constants everywhere instead of magic numbers so padding
-/// and sizing can be updated in one place.
+/// Layout tokens for Kivo, in dp for a 960×540 dp TV screen.
 abstract final class AppSpacing {
   // ── Base scale ───────────────────────────────────────────────────────────
   static const xxs = 4.0;
@@ -10,48 +7,32 @@ abstract final class AppSpacing {
   static const md = 24.0;
   static const lg = 34.0;
   static const xl = 48.0;
-  static const xxl = 64.0;
 
-  // ── TV-specific layout ───────────────────────────────────────────────────
-  /// Horizontal/vertical edge padding from screen border.
-  static const tvEdge = 48.0;
+  // ── TV layout ────────────────────────────────────────────────────────────
+  /// Left/right screen margin, inside the TV overscan safe area.
+  static const tvEdge = 40.0;
 
-  /// Slightly tighter edge for sub-screens (channel list, settings).
-  static const tvEdgeSm = 34.0;
+  /// Top screen margin.
+  static const tvTop = 24.0;
 
-  /// Vertical gap below the screen header row.
-  static const tvHeaderGap = 18.0;
+  /// Height of buttons in top bars and the player deck.
+  static const buttonHeight = 36.0;
 
-  /// Fixed row height of a player-sidebar channel tile (must match the
-  /// ListView itemExtent so jump-to-current scrolling stays accurate).
-  static const tvSidebarTile = 58.0;
+  /// The one focus treatment: a ring this thick, [focusGap] outside the item.
+  static const focusWidth = 3.0;
+  static const focusGap = 2.0;
 
-  /// Home carousel ("Netflix row") card footprint. Cards are a fixed size in
-  /// a horizontal ListView so the row reads as one clean band of equal tiles.
-  static const tvRowCardWidth = 196.0;
-  static const tvRowCardHeight = 124.0;
+  /// Room a scrolling list needs around its items so focus rings aren't clipped.
+  static const focusBleed = focusWidth + focusGap + 2;
 
-  /// Height of the persistent top nav bar.
-  static const tvHeaderHeight = 58.0;
+  /// Player channel list: panel width and row pitch (row + gap). The pitch
+  /// must match the ListView itemExtent so jump-to-current stays accurate.
+  static const tvSidebarWidth = 360.0;
+  static const tvSidebarTile = 56.0;
 
-  /// Focus outline thick enough to see at TV viewing distance.
-  static const tvFocusWidth = 3.0;
+  /// One radius for every surface.
+  static const radius = 4.0;
 
-  /// Gap between cards inside a home row.
-  static const tvRowGap = 14.0;
-
-  /// Vertical gap between one home section and the next.
-  static const tvSectionGap = 30.0;
-
-  /// Width of the player channel-list sidebar panel.
-  static const tvSidebarWidth = 320.0;
-
-  // ── Border radii — sharper, more cinematic ─────────────────────────────────
-  static const radiusSm = 8.0;
-  static const radiusMd = 12.0;
-  static const radiusLg = 16.0;
-  static const radiusXl = 20.0;
-
-  // ── Icon sizes ───────────────────────────────────────────────────────────
-  static const iconSm = 20.0;
+  /// Logo artwork area (iptvidn cards are 139×117 above the printed name).
+  static const logoAspect = 139 / 117;
 }

@@ -6,8 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/back_guard.dart';
+import '../../core/bangla.dart';
+import '../../core/language.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/remote_key.dart';
 import '../../core/widgets/tv_button.dart';
 import '../../core/widgets/tv_channel_row.dart';
 import '../../models/channel.dart';
@@ -177,9 +180,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               constraints: const BoxConstraints(maxWidth: 880),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.tvEdgeSm,
-                  AppSpacing.md,
-                  AppSpacing.tvEdgeSm,
+                  AppSpacing.tvEdge,
+                  AppSpacing.tvTop,
+                  AppSpacing.tvEdge,
                   0,
                 ),
                 child: Column(
@@ -190,12 +193,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         TvButton(
                           focusNode: _back,
                           onTap: _goBack,
-                          child: const Text('Back'),
+                          icon: Icons.arrow_back_rounded,
+                          child: const BiLabel('Back', 'ফিরে যান'),
                         ),
                         const SizedBox(width: AppSpacing.md),
-                        Text(
-                          'Find a channel',
-                          style: theme.textTheme.headlineLarge,
+                        Expanded(
+                          child: BiLabel(
+                            'Find a channel',
+                            'চ্যানেল খুঁজুন',
+                            style: theme.textTheme.displayLarge,
+                          ),
                         ),
                       ],
                     ),
@@ -219,10 +226,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         autofocus: true,
                         onChanged: _onChanged,
                         style: theme.textTheme.titleMedium,
-                        decoration: const InputDecoration(
-                          labelText: 'Channel name',
-                          hintText: 'For example, Star Sports',
-                          prefixIcon: Icon(Icons.search_rounded),
+                        decoration: InputDecoration(
+                          labelText: context.tr('Channel name', 'চ্যানেলের নাম'),
+                          hintText: context.tr(
+                            'For example, Star Sports',
+                            'যেমন, Star Sports',
+                          ),
+                          prefixIcon: const Icon(Icons.search_rounded),
                         ),
                       ),
                     ),
@@ -251,24 +261,41 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   );
 
   Widget _buildResults() {
-    if (_query.isEmpty) return _status('Type a channel name to search.');
+    final tr = context.tr;
+    if (_query.isEmpty) {
+      return _status(
+        tr('Type a channel name to search.', 'খুঁজতে চ্যানেলের নাম লিখুন।'),
+      );
+    }
     if (_results.isEmpty) {
       if (_failed) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _status(
-              _loading ? 'Searching…' : 'Search couldn’t load. Try again.',
+              _loading
+                  ? tr('Searching…', 'খোঁজা হচ্ছে…')
+                  : tr(
+                      'Search couldn’t load. Try again.',
+                      'খোঁজা যায়নি। আবার চেষ্টা করুন।',
+                    ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            _pageButton(_loading ? 'Retrying…' : 'Retry search'),
+            _pageButton(
+              _loading
+                  ? tr('Retrying…', 'আবার চেষ্টা হচ্ছে…')
+                  : tr('Retry search', 'আবার খুঁজুন'),
+            ),
           ],
         );
       }
       return _status(
         _hasMore
-            ? 'Searching…'
-            : 'No channels found for “$_query”. Try a different name.',
+            ? tr('Searching…', 'খোঁজা হচ্ছে…')
+            : tr(
+                'No channels found for “$_query”. Try a different name.',
+                '“$_query” নামে কোনো চ্যানেল নেই। অন্য নাম লিখুন।',
+              ),
       );
     }
     final sourceNames = {
@@ -277,28 +304,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     };
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.focusBleed,
+        AppSpacing.focusBleed,
+        AppSpacing.focusBleed,
+        AppSpacing.xl,
+      ),
       itemCount: _results.length + (_hasMore ? 1 : 0),
       itemBuilder: (_, index) {
         if (index == _results.length) {
           return _pageButton(
             _loading
-                ? 'Loading more channels…'
+                ? tr('Loading more channels…', 'আরও চ্যানেল আসছে…')
                 : _failed
-                ? 'Retry loading more'
-                : 'More channels',
+                ? tr('Retry loading more', 'আবার আরও আনুন')
+                : tr('More channels', 'আরও চ্যানেল'),
           );
         }
         final channel = _results[index];
         final details = [
-          if (channel.group case final group? when group.isNotEmpty) group,
+          if (channel.group case final group? when group.isNotEmpty)
+            tr(group, banglaGroups[group] ?? group),
           ?sourceNames[channel.playlistId],
         ];
         return TvChannelRow(
           key: ValueKey(channel.url),
           channel: channel,
           focusNode: index == _pageResultIndex ? _pageResult : null,
-          subtitle: details.isEmpty ? null : details.join(' · '),
+          subtitle: details.isEmpty ? null : details.join(', '),
           onOpen: () => _open(channel),
         );
       },

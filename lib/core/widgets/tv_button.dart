@@ -2,38 +2,44 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'focus_ring.dart';
 import 'focusable_tap.dart';
 
-/// A labelled remote action with a focus outline that does not shift its content.
+/// A labelled remote action. Resting: a panel-coloured block. Focused: filled
+/// with the focus colour, ringed, and text switched to ink.
 class TvButton extends StatelessWidget {
   const TvButton({
     super.key,
     required this.onTap,
     required this.child,
+    this.icon,
     this.focusNode,
     this.autofocus = false,
     this.primary = false,
     this.navigation = false,
     this.selected = false,
+    this.height = AppSpacing.buttonHeight,
   });
 
   final VoidCallback onTap;
   final Widget child;
+
+  final IconData? icon;
   final FocusNode? focusNode;
   final bool autofocus;
+
+  /// The screen's main action: drawn in the text colour so it stands out.
   final bool primary;
+
+  /// A choice in a list: transparent until selected or focused.
   final bool navigation;
   final bool selected;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final palette = AppColors.of(dark);
-    final canvas = theme.scaffoldBackgroundColor;
-    final raised = dark
-        ? AppColors.darkSurfaceVariant
-        : AppColors.lightSurfaceVariant;
 
     return Semantics(
       button: true,
@@ -43,45 +49,37 @@ class TvButton extends StatelessWidget {
         autofocus: autofocus,
         onTap: onTap,
         builder: (_, focused) {
-          final radius = BorderRadius.circular(24);
-          final filled = primary || (navigation && focused);
-          final ink = filled ? canvas : palette.text1;
-          return Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            margin: primary
-                ? const EdgeInsets.all(AppSpacing.tvFocusWidth)
-                : null,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: filled
-                  ? palette.text1
-                  : navigation && !selected && !focused
-                  ? Colors.transparent
-                  : raised,
-              borderRadius: radius,
-            ),
-            foregroundDecoration: focused
-                ? BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: AppColors.focus(filled && !primary ? !dark : dark),
-                      width: AppSpacing.tvFocusWidth,
-                      strokeAlign: primary
-                          ? BorderSide.strokeAlignOutside
-                          : BorderSide.strokeAlignInside,
-                    ),
-                  )
-                : null,
-            child: Center(
-              widthFactor: 1,
+          final fill = focused
+              ? c.focus
+              : primary
+              ? c.text
+              : navigation && !selected
+              ? Colors.transparent
+              : c.panel;
+          final ink = focused || primary ? c.ink : c.text;
+          return FocusRing(
+            focused: focused,
+            child: Container(
+              constraints: BoxConstraints(minHeight: height),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
+              ),
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.labelLarge?.copyWith(color: ink),
                 child: IconTheme.merge(
-                  data: IconThemeData(color: ink),
-                  child: child,
+                  data: IconThemeData(color: ink, size: 16),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon case final icon?) ...[
+                        Icon(icon),
+                        const SizedBox(width: 7),
+                      ],
+                      Flexible(child: child),
+                    ],
+                  ),
                 ),
               ),
             ),

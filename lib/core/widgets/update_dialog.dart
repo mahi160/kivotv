@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/app_updater.dart';
+import '../language.dart';
 
 /// Asks whether to install [release]; on confirm, downloads it with a
 /// progress bar and hands off to Android's installer.
@@ -40,7 +41,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _error = 'Update failed: $e';
+          _error = '$e';
         });
       }
     }
@@ -50,28 +51,47 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final downloading = _progress != null;
     return AlertDialog(
-      title: Text('Kivo ${widget.release.version} is available'),
+      title: Text(
+        context.tr(
+          'Kivo ${widget.release.version} is available',
+          'Kivo ${widget.release.version} এসেছে',
+        ),
+      ),
       content: downloading
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 LinearProgressIndicator(value: _progress),
                 const SizedBox(height: 12),
-                Text('Downloading… ${(_progress! * 100).round()}%'),
+                Text(
+                  '${context.tr('Downloading…', 'ডাউনলোড হচ্ছে…')} '
+                  '${(_progress! * 100).round()}%',
+                ),
               ],
             )
-          : Text(_error ?? 'Download and install the new version now?'),
+          : Text(
+              _error == null
+                  ? context.tr(
+                      'Download and install the new version now?',
+                      'নতুন সংস্করণ এখনই ডাউনলোড করে ইনস্টল করবেন?',
+                    )
+                  : '${context.tr('Update failed', 'আপডেট হয়নি')}: $_error',
+            ),
       actions: downloading
           ? const []
           : [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Later'),
+                child: Text(context.tr('Later', 'পরে')),
               ),
               FilledButton(
                 autofocus: true, // D-pad lands on the primary action
                 onPressed: _update,
-                child: Text(_error == null ? 'Update' : 'Retry'),
+                child: Text(
+                  _error == null
+                      ? context.tr('Update', 'আপডেট')
+                      : context.tr('Retry', 'আবার চেষ্টা'),
+                ),
               ),
             ],
     );

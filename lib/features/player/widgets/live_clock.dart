@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 /// Stateful HH:MM clock that refreshes every 30 seconds.
-/// Shown in the top-right corner of the player overlay.
+/// Shown in the home top bar and the player's top-right corner.
 class LiveClock extends StatefulWidget {
   const LiveClock({super.key});
 
@@ -37,8 +37,7 @@ class _LiveClockState extends State<LiveClock> {
     final m = _now.minute.toString().padLeft(2, '0');
     return Text(
       '$h:$m',
-      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w500,
+      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );

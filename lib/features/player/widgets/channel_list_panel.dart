@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/widgets/channel_card.dart';
+import '../../../core/widgets/channel_logo.dart';
+import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
+import '../../../core/widgets/remote_key.dart';
+import '../../../core/widgets/tv_button.dart';
 import '../../../models/channel.dart';
 
 class ChannelListPanel extends StatelessWidget {
@@ -37,120 +41,83 @@ class ChannelListPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = KivoColors.of(context);
     return Container(
       width: AppSpacing.tvSidebarWidth,
-      decoration: const BoxDecoration(
-        color: AppColors.darkBackground,
-        border: Border(left: BorderSide(color: AppColors.darkBorder)),
-      ),
+      color: c.night,
       child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Channels', style: theme.textTheme.headlineMedium),
-                        Text(
-                          currentChannel.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+        left: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md - AppSpacing.focusBleed,
+            AppSpacing.tvTop,
+            AppSpacing.md - AppSpacing.focusBleed,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.focusBleed,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: BiLabel(
+                        'Channels',
+                        'সব চ্যানেল',
+                        style: theme.textTheme.headlineMedium,
+                      ),
                     ),
-                  ),
-                  Semantics(
-                    button: true,
-                    child: FocusableTap(
+                    TvButton(
                       focusNode: closeFocusNode,
                       onTap: onClose,
-                      builder: (_, focused) => Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: focused
-                              ? AppColors.darkOnSurface
-                              : AppColors.darkSurfaceVariant,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        foregroundDecoration: focused
-                            ? BoxDecoration(
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: AppColors.focus(false),
-                                  width: AppSpacing.tvFocusWidth,
-                                ),
-                              )
-                            : null,
-                        child: Text(
-                          'Close',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: focused
-                                ? AppColors.darkBackground
-                                : AppColors.darkOnSurface,
-                          ),
-                        ),
-                      ),
+                      icon: Icons.close_rounded,
+                      child: Text(context.tr('Close', 'বন্ধ')),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: channels.isEmpty
-                  ? Center(
-                      child: Text(
-                        loading
-                            ? 'Loading channels…'
-                            : 'No channels available.',
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                    )
-                  : ListView.builder(
-                      controller: scrollController,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
-                      ),
-                      itemCount: channels.length,
-                      itemExtent: AppSpacing.tvSidebarTile,
-                      itemBuilder: (_, index) {
-                        final channel = channels[index];
-                        return _SidebarRow(
-                          key: ValueKey(channel.url),
-                          channel: channel,
-                          isCurrent: channel.url == currentChannel.url,
-                          focusNode: index == initialFocusIndex
-                              ? initialChannelFocusNode
-                              : null,
-                          onTap: () => onSelectChannel(channel),
-                          onFavourite: () => onToggleFavorite(channel),
-                          onFocused: () => onItemFocused(index),
-                        );
-                      },
-                    ),
-            ),
-            if (channels.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Text(
-                  'OK to watch. Menu to save or remove a favourite.',
-                  style: theme.textTheme.bodyMedium,
+                  ],
                 ),
               ),
-          ],
+              const SizedBox(height: AppSpacing.xs),
+              Expanded(
+                child: channels.isEmpty
+                    ? Center(
+                        child: Text(
+                          loading
+                              ? context.tr('Loading channels…', 'চ্যানেল আসছে…')
+                              : context.tr(
+                                  'No channels available.',
+                                  'কোনো চ্যানেল নেই।',
+                                ),
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(AppSpacing.focusBleed),
+                        itemCount: channels.length,
+                        itemExtent: AppSpacing.tvSidebarTile,
+                        itemBuilder: (_, index) {
+                          final channel = channels[index];
+                          return _SidebarRow(
+                            key: ValueKey(channel.url),
+                            number: index + 1,
+                            channel: channel,
+                            isCurrent: channel.url == currentChannel.url,
+                            focusNode: index == initialFocusIndex
+                                ? initialChannelFocusNode
+                                : null,
+                            onTap: () => onSelectChannel(channel),
+                            onFavourite: () => onToggleFavorite(channel),
+                            onFocused: () => onItemFocused(index),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+          ),
         ),
       ),
     );
@@ -160,6 +127,7 @@ class ChannelListPanel extends StatelessWidget {
 class _SidebarRow extends StatelessWidget {
   const _SidebarRow({
     super.key,
+    required this.number,
     required this.channel,
     required this.isCurrent,
     required this.focusNode,
@@ -168,6 +136,7 @@ class _SidebarRow extends StatelessWidget {
     required this.onFocused,
   });
 
+  final int number;
   final Channel channel;
   final bool isCurrent;
   final FocusNode? focusNode;
@@ -178,88 +147,91 @@ class _SidebarRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final subtitle = isCurrent ? 'Now watching' : channel.group;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (focused) {
-        if (focused) onFocused();
-      },
-      child: Semantics(
-        button: true,
-        selected: isCurrent,
-        child: FocusableTap(
-          focusNode: focusNode,
-          onTap: onTap,
-          onMenu: onFavourite,
-          builder: (_, focused) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: focused
-                  ? AppColors.darkOnSurface
-                  : isCurrent
-                  ? AppColors.darkSurface
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            ),
-            foregroundDecoration: focused
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                    border: Border.all(
-                      color: AppColors.focus(false),
-                      width: AppSpacing.tvFocusWidth,
-                    ),
-                  )
-                : null,
-            child: Row(
-              children: [
-                ExcludeSemantics(
-                  child: ChannelAvatar(
-                    logoUrl: channel.logo,
-                    name: channel.name,
-                    size: 34,
-                  ),
+    final c = KivoColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) {
+          if (focused) onFocused();
+        },
+        child: Semantics(
+          button: true,
+          selected: isCurrent,
+          child: FocusableTap(
+            focusNode: focusNode,
+            onTap: onTap,
+            onMenu: onFavourite,
+            builder: (_, focused) => FocusRing(
+              focused: focused,
+              gap: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                decoration: BoxDecoration(
+                  color: focused ? c.panelHi : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 26,
+                      child: Text(
+                        '$number',
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    SizedBox(
+                      width: 48,
+                      child: ExcludeSemantics(
+                        child: LogoCard(
+                          logoUrl: channel.logo,
+                          name: channel.name,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
                         channel.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: focused
-                              ? AppColors.darkBackground
-                              : AppColors.darkOnSurface,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    if (channel.isFavorite)
+                      Padding(
+                        padding: const EdgeInsets.only(left: AppSpacing.xs),
+                        child: Icon(
+                          Icons.star_rounded,
+                          size: 15,
+                          color: c.muted,
+                          semanticLabel: context.tr('Favourite', 'প্রিয়'),
                         ),
                       ),
-                      if (subtitle != null && subtitle.isNotEmpty)
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: focused
-                                ? AppColors.darkBackground
-                                : AppColors.darkOnSurfaceVariant,
-                          ),
+                    if (isCurrent) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: c.live,
+                          shape: BoxShape.circle,
                         ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        context.tr('Playing', 'চলছে'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                if (channel.isFavorite)
-                  Icon(
-                    Icons.star_rounded,
-                    size: 17,
-                    color: focused
-                        ? AppColors.darkBackground
-                        : AppColors.accent,
-                    semanticLabel: 'Favourite',
-                  ),
-              ],
+              ),
             ),
           ),
         ),

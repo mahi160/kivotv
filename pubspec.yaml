@@ -73,19 +73,23 @@ flutter:
 
   assets:
     - assets/iptvidn_channels.json
-    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-HindSiliguri.txt
+    - assets/fonts/OFL-Galada.txt
 
   fonts:
-    - family: Inter
+    - family: Hind Siliguri
       fonts:
-        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/HindSiliguri-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Inter-Medium.ttf
+        - asset: assets/fonts/HindSiliguri-Medium.ttf
           weight: 500
-        - asset: assets/fonts/Inter-SemiBold.ttf
+        - asset: assets/fonts/HindSiliguri-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Inter-Bold.ttf
+        - asset: assets/fonts/HindSiliguri-Bold.ttf
           weight: 700
+    - family: Galada
+      fonts:
+        - asset: assets/fonts/Galada-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

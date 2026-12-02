@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/bangla.dart';
+import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/channel_logo.dart';
+import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
+import '../../../core/widgets/remote_key.dart';
 import '../../../models/channel.dart';
 import '../drift_tracker.dart';
 import 'live_clock.dart';
 
-/// Opaque control bars keep remote actions readable over any video frame.
+/// An opaque control deck, so it reads over any picture. Every button shows
+/// the remote key that does the same thing.
 class PlayerOverlay extends StatelessWidget {
   const PlayerOverlay({
     super.key,
@@ -20,8 +26,6 @@ class PlayerOverlay extends StatelessWidget {
     required this.playing,
     required this.initialPlaying,
     required this.onTogglePlayback,
-    required this.onPrevious,
-    required this.onNext,
     required this.onInteraction,
     required this.onBack,
     required this.onToggleList,
@@ -39,8 +43,6 @@ class PlayerOverlay extends StatelessWidget {
   final Stream<bool> playing;
   final bool initialPlaying;
   final VoidCallback onTogglePlayback;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
   final VoidCallback onInteraction;
   final VoidCallback onBack;
   final VoidCallback onToggleList;
@@ -51,77 +53,120 @@ class PlayerOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = KivoColors.of(context);
     final source = [
-      if (channel.group case final group? when group.isNotEmpty) group,
+      if (channel.group case final group? when group.isNotEmpty)
+        context.tr(group, banglaGroups[group] ?? group),
       if (providerName case final name? when name.isNotEmpty) name,
       if (channelIndex >= 0 && channelTotal > 0)
-        '${channelIndex + 1} of $channelTotal',
-    ].join('  /  ');
+        context.tr(
+          'channel ${channelIndex + 1} of $channelTotal',
+          '$channelTotalটির মধ্যে ${channelIndex + 1} নং চ্যানেল',
+        ),
+    ].join(', ');
 
-    Widget action(
-      IconData icon,
-      String name,
+    Widget button(
+      RemoteKey Function(bool focused) glyph,
+      String english,
+      String bangla,
       VoidCallback callback, {
-      String? label,
       FocusNode? focusNode,
-      bool filled = false,
-      bool raised = false,
-    }) => _PlayerAction(
-      icon: icon,
-      name: name,
-      label: label,
+      bool autofocus = false,
+    }) => _DeckButton(
+      glyph: glyph,
+      english: english,
+      bangla: bangla,
       focusNode: focusNode,
-      filled: filled,
-      raised: raised,
+      autofocus: autofocus,
       onTap: () {
         onInteraction();
         callback();
       },
     );
 
-    final identity = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    final now = Row(
       children: [
-        Text(
-          channel.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.headlineLarge,
+        SizedBox(
+          width: 70,
+          child: ExcludeSemantics(
+            child: LogoCard(logoUrl: channel.logo, name: channel.name),
+          ),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          children: [
-            const Icon(Icons.circle, color: AppColors.accent, size: 8),
-            const SizedBox(width: AppSpacing.xs),
-            Text('Live', style: theme.textTheme.labelLarge),
-            if (source.isNotEmpty) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Text(
-                  source,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
-                ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                channel.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.displayLarge,
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: c.live,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  BiLabel(
+                    'Live',
+                    'সরাসরি',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: c.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (source.isNotEmpty) ...[
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        source,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
-          ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Flexible(
+          child: RemoteHintBar(
+            gap: 20,
+            hints: [
+              RemoteHint(
+                const RemoteKey.icon(Icons.unfold_more_rounded),
+                'Change channel',
+                'চ্যানেল বদলান',
+              ),
+              RemoteHint(
+                const RemoteKey.label('0'),
+                'Last channel',
+                'আগের চ্যানেল',
+              ),
+            ],
+          ),
         ),
       ],
     );
 
-    Widget controls(double width) => Row(
-      mainAxisSize: MainAxisSize.min,
+    final controls = Row(
       children: [
-        SizedBox(
-          width: width,
-          child: action(
-            Icons.skip_previous_rounded,
-            'Previous channel',
-            onPrevious,
-            label: 'Previous',
-          ),
+        button(
+          (f) => RemoteKey.icon(Icons.undo_rounded, inverted: f),
+          'Back',
+          'ফিরে যান',
+          onBack,
         ),
         const SizedBox(width: AppSpacing.xs),
         StreamBuilder<bool>(
@@ -129,81 +174,71 @@ class PlayerOverlay extends StatelessWidget {
           initialData: initialPlaying,
           builder: (_, snapshot) {
             final isPlaying = snapshot.data == true;
-            final label = isPlaying ? 'Pause' : 'Play';
-            return SizedBox(
-              width: width,
-              child: action(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                label,
-                onTogglePlayback,
-                focusNode: playFocusNode,
-                filled: true,
-                label: label,
-              ),
+            return button(
+              (f) => RemoteKey.label('OK', inverted: f),
+              isPlaying ? 'Pause' : 'Play',
+              isPlaying ? 'থামান' : 'চালান',
+              onTogglePlayback,
+              focusNode: playFocusNode,
+              autofocus: true,
             );
           },
         ),
         const SizedBox(width: AppSpacing.xs),
-        SizedBox(
-          width: width,
-          child: action(
-            Icons.skip_next_rounded,
-            'Next channel',
-            onNext,
-            label: 'Next',
-          ),
-        ),
-      ],
-    );
-
-    final utilities = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        ListenableBuilder(
-          listenable: drift,
-          builder: (_, _) => drift.driftSec > 4
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: action(
-                    Icons.sync_rounded,
-                    'Go live. ${drift.driftSec.round()} seconds behind.',
-                    onSync,
-                    label: 'Go live',
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 248),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 6,
-                child: action(
-                  Icons.view_list_rounded,
+        // Scales down rather than overflowing on small screens.
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(
+              children: [
+                ListenableBuilder(
+                  listenable: drift,
+                  builder: (_, _) => drift.driftSec > 4
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.xs),
+                          child: Semantics(
+                            label: context.tr(
+                              '${drift.driftSec.round()} seconds behind live',
+                              'সরাসরি থেকে ${drift.driftSec.round()} সেকেন্ড পিছিয়ে',
+                            ),
+                            child: button(
+                              (f) => RemoteKey.icon(
+                                Icons.sync_rounded,
+                                inverted: f,
+                              ),
+                              'Go live',
+                              'সরাসরিতে যান',
+                              onSync,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                button(
+                  (f) =>
+                      RemoteKey.icon(Icons.arrow_forward_rounded, inverted: f),
                   'Channels',
+                  'সব চ্যানেল',
                   onToggleList,
-                  label: 'Channels',
-                  raised: true,
                   focusNode: listFocusNode,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                flex: 5,
-                child: action(
-                  channel.isFavorite
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
+                const SizedBox(width: AppSpacing.xs),
+                button(
+                  (f) => RemoteKey.icon(
+                    channel.isFavorite
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    inverted: f,
+                  ),
                   channel.isFavorite
                       ? 'Remove from favourites'
                       : 'Add to favourites',
+                  channel.isFavorite ? 'প্রিয় থেকে সরান' : 'প্রিয়তে রাখুন',
                   onToggleFavorite,
-                  label: channel.isFavorite ? 'Saved' : 'Save',
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -214,64 +249,35 @@ class PlayerOverlay extends StatelessWidget {
       child: Stack(
         children: [
           Positioned(
-            top: AppSpacing.tvEdgeSm,
-            left: AppSpacing.tvEdgeSm,
+            top: AppSpacing.tvTop,
+            right: AppSpacing.tvEdge,
             child: SafeArea(
-              child: action(
-                Icons.arrow_back_rounded,
-                'Back',
-                onBack,
-                label: 'Back',
-                raised: true,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 5, 12, 2),
+                decoration: BoxDecoration(
+                  color: c.night,
+                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                ),
+                child: const LiveClock(),
               ),
             ),
           ),
-          const Positioned(
-            top: AppSpacing.tvEdgeSm,
-            right: AppSpacing.tvEdgeSm,
-            child: SafeArea(child: LiveClock()),
-          ),
           Align(
             alignment: Alignment.bottomCenter,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Color(0xF20E0F12),
-                    AppColors.darkBackground,
-                  ],
-                  stops: [0, .57, 1],
-                ),
-              ),
+            child: ColoredBox(
+              color: c.night,
               child: SafeArea(
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.tvEdgeSm,
-                    AppSpacing.xxl,
-                    AppSpacing.tvEdgeSm,
+                    AppSpacing.tvEdge,
+                    20,
+                    AppSpacing.tvEdge,
                     AppSpacing.md,
                   ),
-                  child: LayoutBuilder(
-                    builder: (_, constraints) {
-                      final width = (constraints.maxWidth * .13)
-                          .clamp(64.0, 136.0)
-                          .floorToDouble();
-                      // Matching side columns pin Play/Pause to the TV centre.
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(child: identity),
-                          const SizedBox(width: AppSpacing.sm),
-                          controls(width),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(child: utilities),
-                        ],
-                      );
-                    },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [now, const SizedBox(height: 20), controls],
                   ),
                 ),
               ),
@@ -283,86 +289,67 @@ class PlayerOverlay extends StatelessWidget {
   }
 }
 
-class _PlayerAction extends StatelessWidget {
-  const _PlayerAction({
-    required this.icon,
-    required this.name,
+class _DeckButton extends StatelessWidget {
+  const _DeckButton({
+    required this.glyph,
+    required this.english,
+    required this.bangla,
     required this.onTap,
-    this.label,
     this.focusNode,
-    this.filled = false,
-    this.raised = false,
+    this.autofocus = false,
   });
 
-  final IconData icon;
-  final String name;
+  final RemoteKey Function(bool focused) glyph;
+  final String english;
+  final String bangla;
   final VoidCallback onTap;
-  final String? label;
   final FocusNode? focusNode;
-  final bool filled;
-  final bool raised;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelLarge;
+    final c = KivoColors.of(context);
+    final theme = Theme.of(context);
+    final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
-      label: name,
+      label: context.tr(english, bangla),
       onTap: onTap,
       child: FocusableTap(
-        autofocus: filled,
+        autofocus: autofocus,
         focusNode: focusNode,
         onTap: onTap,
-        builder: (_, focused) {
-          final ink = filled || focused
-              ? AppColors.darkBackground
-              : AppColors.darkOnSurface;
-          final radius = BorderRadius.circular(28);
-          return Container(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            padding: EdgeInsets.symmetric(
-              horizontal: label == null ? 0 : AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: filled || focused
-                  ? AppColors.darkOnSurface
-                  : raised
-                  ? AppColors.darkSurfaceVariant
-                  : Colors.transparent,
-              borderRadius: radius,
-            ),
-            foregroundDecoration: focused
-                ? BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: AppColors.focus(filled),
-                      width: AppSpacing.tvFocusWidth,
-                      strokeAlign: filled
-                          ? BorderSide.strokeAlignOutside
-                          : BorderSide.strokeAlignInside,
-                    ),
-                  )
-                : null,
-            child: ExcludeSemantics(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 24, color: ink),
-                  if (label case final text?) ...[
+        builder: (_, focused) => AnimatedScale(
+          scale: focused ? 1.04 : 1,
+          duration: still ? Duration.zero : const Duration(milliseconds: 150),
+          child: FocusRing(
+            focused: focused,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.fromLTRB(8, 0, 14, 0),
+              decoration: BoxDecoration(
+                color: focused ? c.focus : c.panel,
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
+              ),
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    glyph(focused),
                     const SizedBox(width: AppSpacing.xs),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(text, style: style?.copyWith(color: ink)),
+                    BiLabel(
+                      english,
+                      bangla,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: focused ? c.ink : c.text,
                       ),
                     ),
                   ],
-                ],
+                ),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
