@@ -60,7 +60,7 @@ now re-fetches everything:
 
 | Source | What it is | Resolution |
 |---|---|---|
-| **Ultimate IPTV** / **Bengali (IPTV-org)** | Public M3U playlists | Direct — URL is already playable |
+| **Ultimate IPTV** / **Bengali (IPTV-org)** / **Sports (IPTV-org)** | Public M3U playlists | Direct — URL is already playable |
 | **Tetrasoft** | A bundled channel list for the iptvidn.com network; unavailable elsewhere | `iptvidn://` — per-slug Flussonic token, rotates every play |
 | **Link3** | A LAN-only "Live TV" panel (172.16.50.5); unavailable off that network | `lantv://` — `token.php` player page → tokenised Flussonic HLS (~3 h) |
 
@@ -69,6 +69,16 @@ the key for favourites/history) is either already playable, or a
 scheme-prefixed reference a **resolver** turns into a playable URL *at play
 time* — because the underlying host, token, or DRM key is short-lived and
 can't be precomputed. See `CONTEXT.md` for the full glossary.
+
+### Adding your ISP's TV server
+
+BDIX TV servers are usually reachable only from their own ISP's network, so
+sources are added by contributors on that network. Ask a coding agent to run
+the `add-bdix-source` skill (`.agents/skills/add-bdix-source/`): it probes
+which listed servers your network reaches, reverses one into a source with
+tests, and prepares a PR with the evidence a reviewer off your network needs.
+Without an agent, `python3 .agents/skills/add-bdix-source/probe.py` still
+lists the reachable servers.
 
 ## Architecture
 

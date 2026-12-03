@@ -105,6 +105,11 @@ class PlaylistRepository {
       url: 'https://iptv-org.github.io/iptv/languages/ben.m3u',
       defaultEnabled: false,
     ),
+    (
+      name: 'Sports (IPTV-org)',
+      url: 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+      defaultEnabled: false,
+    ),
   ];
 
   /// Tetrasoft's channel list is bundled, but it only plays on its own
