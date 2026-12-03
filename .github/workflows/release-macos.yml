@@ -1,0 +1,57 @@
+name: Release macOS DMG
+
+# Runs after "Release APK" has created the GitHub Release for a prod push, and
+# attaches a macOS DMG to it. Run it manually to (re)attach the DMG for the
+# version on the selected branch.
+on:
+  workflow_run:
+    workflows: ["Release APK"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  dmg:
+    name: Build & attach DMG
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+
+    steps:
+      # workflow_run checks out the default branch by default; build the
+      # commit that was actually released instead.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(grep '^version:' pubspec.yaml | sed 's/version: *//;s/+.*//')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Ad-hoc signed (CODE_SIGN_IDENTITY "-"), not notarized.
+      - name: Build macOS app
+        run: |
+          flutter pub get
+          flutter build macos --release
+
+      - name: Package DMG
+        run: |
+          mkdir dmg
+          cp -R build/macos/Build/Products/Release/kivo.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Kivo -srcfolder dmg -ov -format UDZO \
+            "kivo-${{ steps.version.outputs.version }}-macos.dmg"
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${{ steps.version.outputs.version }}" \
+            "kivo-${{ steps.version.outputs.version }}-macos.dmg" --clobber
