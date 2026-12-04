@@ -609,9 +609,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut,
-                top: 0,
-                bottom: 0,
-                right: _showChannelList ? 0 : -(AppSpacing.tvSidebarWidth + 20),
+                top: AppSpacing.sm,
+                bottom: AppSpacing.sm,
+                right: _showChannelList
+                    ? AppSpacing.sm
+                    : -(AppSpacing.tvSidebarWidth + AppSpacing.tvEdge),
                 child: ExcludeFocus(
                   excluding: !_showChannelList,
                   child: IgnorePointer(

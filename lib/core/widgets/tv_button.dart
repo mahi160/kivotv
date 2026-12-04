@@ -19,6 +19,7 @@ class TvButton extends StatelessWidget {
     this.navigation = false,
     this.selected = false,
     this.height = AppSpacing.buttonHeight,
+    this.radius = AppSpacing.radius,
   });
 
   final VoidCallback onTap;
@@ -35,6 +36,7 @@ class TvButton extends StatelessWidget {
   final bool navigation;
   final bool selected;
   final double height;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -59,12 +61,13 @@ class TvButton extends StatelessWidget {
           final ink = focused || primary ? c.ink : c.text;
           return FocusRing(
             focused: focused,
+            radius: radius,
             child: Container(
               constraints: BoxConstraints(minHeight: height),
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
+                borderRadius: BorderRadius.circular(radius),
               ),
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.labelLarge?.copyWith(color: ink),

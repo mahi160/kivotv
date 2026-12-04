@@ -28,6 +28,7 @@ class AppNavBar extends StatelessWidget {
       const Spacer(),
       TvButton(
         focusNode: searchFocusNode,
+        radius: AppSpacing.buttonHeight / 2,
         onTap: onSearch,
         icon: Icons.search_rounded,
         child: const BiLabel('Search', 'খুঁজুন'),
@@ -35,6 +36,7 @@ class AppNavBar extends StatelessWidget {
       const SizedBox(width: AppSpacing.xs),
       TvButton(
         focusNode: settingsFocusNode,
+        radius: AppSpacing.buttonHeight / 2,
         onTap: onSettings,
         icon: Icons.tune_rounded,
         child: const BiLabel('Settings', 'সেটিংস'),

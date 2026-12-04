@@ -515,12 +515,24 @@ class _ResumeCard extends StatelessWidget {
         onTap: onOpen,
         builder: (_, focused) => FocusRing(
           focused: focused,
+          radius: 14,
           child: Container(
             height: 80,
             padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
             decoration: BoxDecoration(
               color: focused ? c.panelHi : c.panel,
-              borderRadius: BorderRadius.circular(AppSpacing.radius),
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    c.text.withValues(alpha: 0.07),
+                    focused ? c.panelHi : c.panel,
+                  ),
+                  focused ? c.panelHi : c.panel,
+                ],
+              ),
             ),
             child: Row(
               children: [

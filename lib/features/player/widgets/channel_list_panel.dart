@@ -6,6 +6,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
+import '../../../core/widgets/glass_surface.dart';
 import '../../../core/widgets/remote_key.dart';
 import '../../../core/widgets/tv_button.dart';
 import '../../../models/channel.dart';
@@ -41,82 +42,85 @@ class ChannelListPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final c = KivoColors.of(context);
-    return Container(
+    return SizedBox(
       width: AppSpacing.tvSidebarWidth,
-      color: c.night,
-      child: SafeArea(
-        left: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md - AppSpacing.focusBleed,
-            AppSpacing.tvTop,
-            AppSpacing.md - AppSpacing.focusBleed,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.focusBleed,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: BiLabel(
-                        'Channels',
-                        'সব চ্যানেল',
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                    ),
-                    TvButton(
-                      focusNode: closeFocusNode,
-                      onTap: onClose,
-                      icon: Icons.close_rounded,
-                      child: Text(context.tr('Close', 'বন্ধ')),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Expanded(
-                child: channels.isEmpty
-                    ? Center(
-                        child: Text(
-                          loading
-                              ? context.tr('Loading channels…', 'চ্যানেল আসছে…')
-                              : context.tr(
-                                  'No channels available.',
-                                  'কোনো চ্যানেল নেই।',
-                                ),
-                          style: theme.textTheme.bodyLarge,
+      child: GlassSurface(
+        child: SafeArea(
+          left: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md - AppSpacing.focusBleed,
+              AppSpacing.tvTop,
+              AppSpacing.md - AppSpacing.focusBleed,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.focusBleed,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: BiLabel(
+                          'Channels',
+                          'সব চ্যানেল',
+                          style: theme.textTheme.headlineMedium,
                         ),
-                      )
-                    : ListView.builder(
-                        controller: scrollController,
-                        padding: const EdgeInsets.all(AppSpacing.focusBleed),
-                        itemCount: channels.length,
-                        itemExtent: AppSpacing.tvSidebarTile,
-                        itemBuilder: (_, index) {
-                          final channel = channels[index];
-                          return _SidebarRow(
-                            key: ValueKey(channel.url),
-                            number: index + 1,
-                            channel: channel,
-                            isCurrent: channel.url == currentChannel.url,
-                            focusNode: index == initialFocusIndex
-                                ? initialChannelFocusNode
-                                : null,
-                            onTap: () => onSelectChannel(channel),
-                            onFavourite: () => onToggleFavorite(channel),
-                            onFocused: () => onItemFocused(index),
-                          );
-                        },
                       ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
+                      TvButton(
+                        focusNode: closeFocusNode,
+                        onTap: onClose,
+                        icon: Icons.close_rounded,
+                        child: Text(context.tr('Close', 'বন্ধ')),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Expanded(
+                  child: channels.isEmpty
+                      ? Center(
+                          child: Text(
+                            loading
+                                ? context.tr(
+                                    'Loading channels…',
+                                    'চ্যানেল আসছে…',
+                                  )
+                                : context.tr(
+                                    'No channels available.',
+                                    'কোনো চ্যানেল নেই।',
+                                  ),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: scrollController,
+                          padding: const EdgeInsets.all(AppSpacing.focusBleed),
+                          itemCount: channels.length,
+                          itemExtent: AppSpacing.tvSidebarTile,
+                          itemBuilder: (_, index) {
+                            final channel = channels[index];
+                            return _SidebarRow(
+                              key: ValueKey(channel.url),
+                              number: index + 1,
+                              channel: channel,
+                              isCurrent: channel.url == currentChannel.url,
+                              focusNode: index == initialFocusIndex
+                                  ? initialChannelFocusNode
+                                  : null,
+                              onTap: () => onSelectChannel(channel),
+                              onFavourite: () => onToggleFavorite(channel),
+                              onFocused: () => onItemFocused(index),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+            ),
           ),
         ),
       ),

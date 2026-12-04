@@ -7,13 +7,13 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
+import '../../../core/widgets/glass_surface.dart';
 import '../../../core/widgets/remote_key.dart';
 import '../../../models/channel.dart';
 import '../drift_tracker.dart';
 import 'live_clock.dart';
 
-/// An opaque control deck, so it reads over any picture. Every button shows
-/// the remote key that does the same thing.
+/// Floating playback controls with the matching remote key on each button.
 class PlayerOverlay extends StatelessWidget {
   const PlayerOverlay({
     super.key,
@@ -256,7 +256,7 @@ class PlayerOverlay extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 5, 12, 2),
                 decoration: BoxDecoration(
                   color: c.night,
-                  borderRadius: BorderRadius.circular(AppSpacing.radius),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: const LiveClock(),
               ),
@@ -264,17 +264,12 @@ class PlayerOverlay extends StatelessWidget {
           ),
           Align(
             alignment: Alignment.bottomCenter,
-            child: ColoredBox(
-              color: c.night,
-              child: SafeArea(
-                top: false,
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(20, 0, 20, AppSpacing.sm),
+              child: GlassSurface(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.tvEdge,
-                    20,
-                    AppSpacing.tvEdge,
-                    AppSpacing.md,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [now, const SizedBox(height: 20), controls],
@@ -324,12 +319,13 @@ class _DeckButton extends StatelessWidget {
           duration: still ? Duration.zero : const Duration(milliseconds: 150),
           child: FocusRing(
             focused: focused,
+            radius: 22,
             child: Container(
               height: 44,
               padding: const EdgeInsets.fromLTRB(8, 0, 14, 0),
               decoration: BoxDecoration(
                 color: focused ? c.focus : c.panel,
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
+                borderRadius: BorderRadius.circular(22),
               ),
               child: ExcludeSemantics(
                 child: Row(
