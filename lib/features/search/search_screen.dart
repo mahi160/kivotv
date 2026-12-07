@@ -133,10 +133,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      final target = _pageResult.context;
-      if (target != null && _pageResult.parent != null) {
+      // FocusableTap scrolls the result clear of the screen edge.
+      if (_pageResult.context != null && _pageResult.parent != null) {
         _pageResult.requestFocus();
-        Scrollable.ensureVisible(target);
       } else if (_pageAction.parent == null) {
         _field.requestFocus();
       }

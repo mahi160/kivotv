@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// Where a focused item settles in its scrolling list: 0 is the leading
+/// edge, 1 the trailing edge.
+const _scrollAlignment = 1 / 3;
+
 /// Wraps any widget in a focusable, D-pad-activatable region for Android TV.
 ///
 /// Primary input is the D-pad remote: select/enter/gameButtonA activate [onTap],
@@ -55,21 +59,16 @@ class _FocusableTapState extends State<FocusableTap> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_pendingScroll) return;
           _pendingScroll = false;
-          // Scroll ONLY the nearest horizontal row — by going directly to
-          // ScrollPosition.ensureVisible instead of Scrollable.ensureVisible.
-          // The static helper scrolls *all* ancestors (horizontal + vertical),
-          // which would push the section header out of the viewport. Calling
-          // the position directly limits the scroll to one list.
+          // Hold the item a third of the way into its list, clear of the
+          // overscan edges. ScrollPosition.ensureVisible scrolls only the
+          // nearest list; Scrollable.ensureVisible would move every ancestor.
           final state = Scrollable.maybeOf(context);
           if (state == null) return;
-          if (axisDirectionToAxis(state.axisDirection) != Axis.horizontal) {
-            return;
-          }
           final ro = context.findRenderObject();
           if (ro == null || !ro.attached) return;
           state.position.ensureVisible(
             ro,
-            alignment: 0.08,
+            alignment: _scrollAlignment,
             duration: const Duration(milliseconds: 120),
             curve: Curves.easeOutCubic,
           );
