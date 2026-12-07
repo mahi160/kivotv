@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../language.dart';
 import '../theme/app_colors.dart';
+import 'app_icon.dart';
 
 /// A label in the chosen app language; English when [bangla] is null.
 ///
@@ -30,11 +31,14 @@ class BiLabel extends StatelessWidget {
 class RemoteKey extends StatelessWidget {
   const RemoteKey.label(String this.label, {super.key, this.inverted = false})
     : icon = null;
-  const RemoteKey.icon(IconData this.icon, {super.key, this.inverted = false})
-    : label = null;
+  const RemoteKey.icon(
+    AppIconData this.icon, {
+    super.key,
+    this.inverted = false,
+  }) : label = null;
 
   final String? label;
-  final IconData? icon;
+  final AppIconData? icon;
 
   /// For a key drawn on a focused (focus-filled) button.
   final bool inverted;
@@ -55,7 +59,7 @@ class RemoteKey extends StatelessWidget {
           borderRadius: BorderRadius.circular(13),
         ),
         child: switch (icon) {
-          final icon? => Icon(icon, size: 15, color: glyph),
+          final icon? => AppIcon(icon, size: 15, color: glyph),
           null => Text(
             label ?? '',
             style: TextStyle(

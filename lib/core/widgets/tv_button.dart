@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'app_icon.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
 
@@ -25,7 +26,7 @@ class TvButton extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
 
-  final IconData? icon;
+  final AppIconData? icon;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -77,7 +78,7 @@ class TvButton extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (icon case final icon?) ...[
-                        Icon(icon),
+                        AppIcon(icon),
                         const SizedBox(width: 7),
                       ],
                       Flexible(child: child),

@@ -8,6 +8,7 @@ import '../../core/language.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/focusable_tap.dart';
 import '../../core/widgets/remote_key.dart';
@@ -63,7 +64,7 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   TvButton(
                     onTap: () => _back(context),
-                    icon: Icons.arrow_back_rounded,
+                    icon: AppIcons.back,
                     child: const BiLabel('Back', 'ফিরে যান'),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -88,7 +89,7 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         const _Heading('Language', 'ভাষা'),
                         _SettingRow(
-                          icon: Icons.translate_rounded,
+                          icon: AppIcons.language,
                           title: context.tr('App language', 'অ্যাপের ভাষা'),
                           subtitle: context.tr(
                             'Press OK to switch to Bangla',
@@ -129,7 +130,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         _SettingRow(
-                          icon: Icons.dark_mode_rounded,
+                          icon: AppIcons.darkMode,
                           title: context.tr('Dark mode', 'ডার্ক মোড'),
                           subtitle: context.tr(
                             'Easier on the eyes in the evening',
@@ -142,7 +143,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         const _Heading('Channels', 'চ্যানেল'),
                         _SettingRow(
-                          icon: Icons.sort_by_alpha_rounded,
+                          icon: AppIcons.sortAlpha,
                           title: context.tr('Sort A to Z', 'ক–জ্ঞ ক্রমে সাজান'),
                           subtitle: sortAlpha
                               ? context.tr(
@@ -169,6 +170,10 @@ class SettingsScreen extends ConsumerWidget {
                         _InfoRow(
                           context.tr('Build', 'বিল্ড'),
                           info?.buildNumber ?? '—',
+                        ),
+                        _InfoRow(
+                          context.tr('Icons', 'আইকন'),
+                          'Reicon · reicon.dev',
                         ),
                       ],
                     ),
@@ -312,11 +317,7 @@ class _PaletteCard extends StatelessWidget {
                         ),
                       ),
                       if (selected) ...[
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 16,
-                          color: c.text,
-                        ),
+                        AppIcon(AppIcons.checkCircle, size: 16, color: c.text),
                         const SizedBox(width: 4),
                         Text(
                           context.tr('In use', 'চালু আছে'),
@@ -345,7 +346,7 @@ class _SettingRow extends StatelessWidget {
     this.onTap,
   });
 
-  final IconData icon;
+  final AppIconData icon;
   final String title;
   final String subtitle;
   final Widget? trailing;
@@ -374,7 +375,7 @@ class _SettingRow extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(icon, size: 18, color: c.muted),
+                  AppIcon(icon, size: 18, color: c.muted),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
@@ -484,7 +485,7 @@ class _AudioDelayRow extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.graphic_eq_rounded, size: 18, color: c.muted),
+          AppIcon(AppIcons.audio, size: 18, color: c.muted),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -579,7 +580,7 @@ class _SourcesSectionState extends ConsumerState<_SourcesSection> {
     return Column(
       children: [
         _SettingRow(
-          icon: Icons.refresh_rounded,
+          icon: AppIcons.refresh,
           title: context.tr('Refresh channels', 'চ্যানেল হালনাগাদ'),
           subtitle: fetching
               ? context.tr('Updating channels…', 'চ্যানেল হালনাগাদ হচ্ছে…')
@@ -602,9 +603,7 @@ class _SourcesSectionState extends ConsumerState<_SourcesSection> {
         for (final p in playlists)
           _SettingRow(
             key: ValueKey(p.id),
-            icon: p.isBuiltIn
-                ? Icons.live_tv_rounded
-                : Icons.playlist_play_rounded,
+            icon: p.isBuiltIn ? AppIcons.tv : AppIcons.playlist,
             title: p.name,
             subtitle: p.enabled && !p.available
                 ? context.tr(

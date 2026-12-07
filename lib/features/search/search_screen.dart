@@ -10,6 +10,7 @@ import '../../core/bangla.dart';
 import '../../core/language.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/remote_key.dart';
 import '../../core/widgets/tv_button.dart';
 import '../../core/widgets/tv_channel_row.dart';
@@ -193,7 +194,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         TvButton(
                           focusNode: _back,
                           onTap: _goBack,
-                          icon: Icons.arrow_back_rounded,
+                          icon: AppIcons.back,
                           child: const BiLabel('Back', 'ফিরে যান'),
                         ),
                         const SizedBox(width: AppSpacing.md),
@@ -232,7 +233,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             'For example, Star Sports',
                             'যেমন, Star Sports',
                           ),
-                          prefixIcon: const Icon(Icons.search_rounded),
+                          prefixIcon: const AppIcon(AppIcons.search),
                         ),
                       ),
                     ),

@@ -4,6 +4,7 @@ import '../../../core/bangla.dart';
 import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
@@ -145,7 +146,7 @@ class PlayerOverlay extends StatelessWidget {
             gap: 20,
             hints: [
               RemoteHint(
-                const RemoteKey.icon(Icons.unfold_more_rounded),
+                const RemoteKey.icon(AppIcons.upDown),
                 'Change channel',
                 'চ্যানেল বদলান',
               ),
@@ -163,7 +164,7 @@ class PlayerOverlay extends StatelessWidget {
     final controls = Row(
       children: [
         button(
-          (f) => RemoteKey.icon(Icons.undo_rounded, inverted: f),
+          (f) => RemoteKey.icon(AppIcons.undo, inverted: f),
           'Back',
           'ফিরে যান',
           onBack,
@@ -203,10 +204,8 @@ class PlayerOverlay extends StatelessWidget {
                               'সরাসরি থেকে ${drift.driftSec.round()} সেকেন্ড পিছিয়ে',
                             ),
                             child: button(
-                              (f) => RemoteKey.icon(
-                                Icons.sync_rounded,
-                                inverted: f,
-                              ),
+                              (f) =>
+                                  RemoteKey.icon(AppIcons.refresh, inverted: f),
                               'Go live',
                               'সরাসরিতে যান',
                               onSync,
@@ -216,8 +215,7 @@ class PlayerOverlay extends StatelessWidget {
                       : const SizedBox.shrink(),
                 ),
                 button(
-                  (f) =>
-                      RemoteKey.icon(Icons.arrow_forward_rounded, inverted: f),
+                  (f) => RemoteKey.icon(AppIcons.forward, inverted: f),
                   'Channels',
                   'সব চ্যানেল',
                   onToggleList,
@@ -226,9 +224,7 @@ class PlayerOverlay extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 button(
                   (f) => RemoteKey.icon(
-                    channel.isFavorite
-                        ? Icons.star_rounded
-                        : Icons.star_border_rounded,
+                    channel.isFavorite ? AppIcons.star : AppIcons.starOutline,
                     inverted: f,
                   ),
                   channel.isFavorite

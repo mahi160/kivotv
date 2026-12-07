@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/remote_key.dart';
 import '../playback_session.dart';
 
@@ -123,7 +124,7 @@ class StreamErrorView extends StatelessWidget {
                       'আবার চেষ্টা',
                     ),
                     RemoteHint(
-                      const RemoteKey.icon(Icons.unfold_more_rounded),
+                      const RemoteKey.icon(AppIcons.upDown),
                       'Change channel',
                       'চ্যানেল বদলান',
                     ),
@@ -190,7 +191,7 @@ class AutoSkipToast extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.skip_next_rounded, size: 16, color: c.muted),
+          AppIcon(AppIcons.skipNext, size: 16, color: c.muted),
           const SizedBox(width: 8),
           Text(
             context.tr(

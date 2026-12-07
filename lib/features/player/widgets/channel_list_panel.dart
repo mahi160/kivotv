@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/language.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
@@ -73,7 +74,7 @@ class ChannelListPanel extends StatelessWidget {
                       TvButton(
                         focusNode: closeFocusNode,
                         onTap: onClose,
-                        icon: Icons.close_rounded,
+                        icon: AppIcons.close,
                         child: Text(context.tr('Close', 'বন্ধ')),
                       ),
                     ],
@@ -210,8 +211,8 @@ class _SidebarRow extends StatelessWidget {
                     if (channel.isFavorite)
                       Padding(
                         padding: const EdgeInsets.only(left: AppSpacing.xs),
-                        child: Icon(
-                          Icons.star_rounded,
+                        child: AppIcon(
+                          AppIcons.star,
                           size: 15,
                           color: c.muted,
                           semanticLabel: context.tr('Favourite', 'প্রিয়'),

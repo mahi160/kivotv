@@ -187,6 +187,13 @@ Coverage is deliberately weighted toward the pure, network-independent logic
 (M3U/resolver parsing, DB models, color tokens); anything that needs a live
 `media_kit` player or a real SQLite file is exercised on-device instead.
 
+## Credits
+
+- Icons: [Reicon](https://reicon.dev) by Dev Chauhan, MIT licensed
+  (`assets/licenses/LICENSE-Reicon.txt`). The icons the app uses are copied
+  into `lib/core/widgets/app_icon.dart`.
+- Fonts: Hind Siliguri and Galada, SIL Open Font License (`assets/fonts/`).
+
 ## Language
 
 See `CONTEXT.md` for the project's controlled vocabulary — channel

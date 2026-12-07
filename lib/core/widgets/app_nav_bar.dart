@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/player/widgets/live_clock.dart';
 import '../theme/app_spacing.dart';
+import 'app_icon.dart';
 import 'kivo_logo.dart';
 import 'remote_key.dart';
 import 'tv_button.dart';
@@ -30,7 +31,7 @@ class AppNavBar extends StatelessWidget {
         focusNode: searchFocusNode,
         radius: AppSpacing.buttonHeight / 2,
         onTap: onSearch,
-        icon: Icons.search_rounded,
+        icon: AppIcons.search,
         child: const BiLabel('Search', 'খুঁজুন'),
       ),
       const SizedBox(width: AppSpacing.xs),
@@ -38,7 +39,7 @@ class AppNavBar extends StatelessWidget {
         focusNode: settingsFocusNode,
         radius: AppSpacing.buttonHeight / 2,
         onTap: onSettings,
-        icon: Icons.tune_rounded,
+        icon: AppIcons.settings,
         child: const BiLabel('Settings', 'সেটিংস'),
       ),
       const SizedBox(width: AppSpacing.md),

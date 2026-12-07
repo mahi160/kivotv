@@ -9,6 +9,7 @@ import '../../core/language.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_nav_bar.dart';
 import '../../core/widgets/channel_card.dart';
 import '../../core/widgets/channel_logo.dart';
@@ -388,7 +389,7 @@ class _EmptyState extends StatelessWidget {
           TvButton(
             autofocus: true,
             primary: true,
-            icon: Icons.search_rounded,
+            icon: AppIcons.search,
             onTap: search,
             child: Text(context.tr('Search channels', 'চ্যানেল খুঁজুন')),
           ),

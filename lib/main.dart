@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'core/language.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_icon.dart';
 import 'core/widgets/kivo_logo.dart';
 import 'core/widgets/update_dialog.dart';
 import 'services/app_updater.dart';
@@ -179,7 +180,7 @@ class _BootstrapError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline_rounded, size: 48, color: c.live),
+              AppIcon(AppIcons.alert, size: 48, color: c.live),
               const SizedBox(height: 24),
               Text(
                 context.tr('Failed to start Kivo', 'Kivo চালু করা যায়নি'),

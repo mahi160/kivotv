@@ -48,6 +48,7 @@ dependencies:
   wakelock_plus: ^1.2.8
   package_info_plus: ^8.3.0
   path_provider: ^2.1.6
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +76,7 @@ flutter:
     - assets/iptvidn_channels.json
     - assets/fonts/OFL-HindSiliguri.txt
     - assets/fonts/OFL-Galada.txt
+    - assets/licenses/LICENSE-Reicon.txt
 
   fonts:
     - family: Hind Siliguri

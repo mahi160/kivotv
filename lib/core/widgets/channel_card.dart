@@ -5,6 +5,7 @@ import '../language.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'channel_logo.dart';
+import 'app_icon.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
 
@@ -84,8 +85,8 @@ class ChannelCard extends StatelessWidget {
                       ),
                     ),
                     if (channel.isFavorite)
-                      Icon(
-                        Icons.star_rounded,
+                      AppIcon(
+                        AppIcons.star,
                         size: 14,
                         color: focused ? c.focus : c.muted,
                         semanticLabel: context.tr('Favourite', 'প্রিয়'),
