@@ -19,6 +19,7 @@ class TvButton extends StatelessWidget {
     this.primary = false,
     this.navigation = false,
     this.selected = false,
+    this.outlined = false,
     this.height = AppSpacing.buttonHeight,
     this.radius = AppSpacing.radius,
   });
@@ -36,6 +37,10 @@ class TvButton extends StatelessWidget {
   /// A choice in a list: transparent until selected or focused.
   final bool navigation;
   final bool selected;
+
+  /// Sits on a panel-coloured surface: edged in [KivoColors.muted] at rest so
+  /// it still reads as a button against the same fill.
+  final bool outlined;
   final double height;
   final double radius;
 
@@ -68,6 +73,9 @@ class TvButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               decoration: BoxDecoration(
                 color: fill,
+                border: outlined
+                    ? Border.all(color: focused ? fill : c.muted, width: 1.5)
+                    : null,
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: DefaultTextStyle.merge(

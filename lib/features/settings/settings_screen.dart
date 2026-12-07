@@ -433,9 +433,11 @@ class _Switch extends StatelessWidget {
           duration: duration,
           width: 40,
           height: 22,
-          padding: const EdgeInsets.all(3),
+          padding: const EdgeInsets.all(1),
+          // Off is an edged, empty track: a filled one vanishes on light rows.
           decoration: BoxDecoration(
-            color: value ? c.text : c.night,
+            color: value ? c.text : Colors.transparent,
+            border: Border.all(color: value ? c.text : c.muted, width: 2),
             borderRadius: BorderRadius.circular(11),
           ),
           child: AnimatedAlign(
@@ -510,11 +512,13 @@ class _AudioDelayRow extends ConsumerWidget {
           ),
           TvButton(
             onTap: () => step(-.1),
+            outlined: true,
             child: Text(context.tr('Sound earlier', 'শব্দ আগে')),
           ),
           const SizedBox(width: AppSpacing.xs),
           TvButton(
             onTap: () => step(.1),
+            outlined: true,
             child: Text(context.tr('Sound later', 'শব্দ পরে')),
           ),
         ],
