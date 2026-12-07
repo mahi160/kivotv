@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -23,9 +24,17 @@ import 'widgets/player_overlay.dart';
 import 'widgets/player_status_views.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
-  const PlayerScreen({super.key, required this.channel, this.favouriteUrls});
+  const PlayerScreen({
+    super.key,
+    required this.channel,
+    this.favouriteUrls,
+    @visibleForTesting this.player,
+  });
 
   final Channel channel;
+
+  /// Null creates the native libmpv player.
+  final Player? player;
 
   /// Null uses the full lineup. A Favourites launch keeps its initial order.
   final List<String>? favouriteUrls;
@@ -123,6 +132,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _session = PlaybackSession(
       repository: ref.read(repositoryProvider),
       initialChannel: widget.channel,
+      player: widget.player,
     );
     _videoController = VideoController(
       _session.player,
@@ -371,14 +381,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _digitTimer = Timer(const Duration(seconds: 2), _commitDigits);
   }
 
-  /// Channel numbers match the overlay's "N / total" pill (1-based position
-  /// in the zap list). A lone 0 recalls the previous channel.
+  /// Channel numbers are lineup positions, the same everywhere, whichever
+  /// list is being zapped. A lone 0 recalls the previous channel.
   void _commitDigits() {
     _digitTimer?.cancel();
     if (!mounted || _digits.isEmpty) return;
     final n = int.parse(_digits);
     setState(() => _digits = '');
-    final list = _effectiveZapList;
+    final list = _channels;
     if (n == 0) {
       _session.recall();
     } else if (n <= list.length) {
@@ -514,7 +524,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final lineup = ref.watch(channelLineupProvider);
     final playing = _session.currentChannel;
     final currentChannel = lineup.value?[playing.url] ?? playing;
-    final zapList = _effectiveZapList;
     final error = _session.error;
 
     final screen = PopScope(
@@ -573,8 +582,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       child: PlayerOverlay(
                         channel: currentChannel,
                         providerName: _currentProviderName,
-                        channelIndex: _session.indexIn(zapList),
-                        channelTotal: zapList.length,
+                        channelIndex: _session.indexIn(_channels),
+                        channelTotal: _channels.length,
                         playing: _session.player.stream.playing,
                         initialPlaying: _session.player.state.playing,
                         onTogglePlayback: _session.player.playOrPause,

@@ -15,6 +15,7 @@ import '../../core/widgets/remote_key.dart';
 import '../../core/widgets/tv_button.dart';
 import '../../core/widgets/tv_channel_row.dart';
 import '../../models/channel.dart';
+import '../../providers/channel_lineup_provider.dart';
 import '../../providers/dashboard_provider.dart';
 import '../../providers/repository_provider.dart';
 import '../../providers/sort_provider.dart';
@@ -302,6 +303,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       for (final p in ref.watch(playlistsProvider).value ?? const [])
         p.id: p.name,
     };
+    final lineup = ref.watch(channelLineupProvider).value;
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(
@@ -332,6 +334,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           channel: channel,
           focusNode: index == _pageResultIndex ? _pageResult : null,
           subtitle: details.isEmpty ? null : details.join(', '),
+          number: lineup?.numberOf(channel.url),
           onOpen: () => _open(channel),
         );
       },

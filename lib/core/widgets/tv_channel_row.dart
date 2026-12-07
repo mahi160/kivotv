@@ -16,6 +16,7 @@ class TvChannelRow extends StatelessWidget {
     this.autofocus = false,
     this.focusNode,
     this.subtitle,
+    this.number,
   });
 
   final Channel channel;
@@ -23,6 +24,9 @@ class TvChannelRow extends StatelessWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final String? subtitle;
+
+  /// Position in the full lineup, as typed on the remote in the player.
+  final int? number;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +50,15 @@ class TvChannelRow extends StatelessWidget {
               ),
               child: Row(
                 children: [
+                  if (number case final n?) ...[
+                    Text(
+                      '$n',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
                   ExcludeSemantics(
                     child: SizedBox(
                       width: 48,

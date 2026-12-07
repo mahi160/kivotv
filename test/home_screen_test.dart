@@ -7,6 +7,7 @@ import 'package:kivo/core/db/database_service.dart';
 import 'package:kivo/core/router/app_router.dart';
 import 'package:kivo/core/theme/app_colors.dart';
 import 'package:kivo/core/theme/app_theme.dart';
+import 'package:kivo/core/widgets/tv_channel_row.dart';
 import 'package:kivo/features/home/home_screen.dart';
 import 'package:kivo/features/search/search_screen.dart';
 import 'package:kivo/features/settings/settings_screen.dart';
@@ -197,6 +198,11 @@ void main() {
     await tester.runAsync(() async => db.channels(query: 'Weekend'));
     await tester.pumpAndSettle();
     expect(find.text(_sport.name), findsOneWidget);
+    // The result carries its lineup number, as on its Home tile.
+    expect(
+      find.descendant(of: find.byType(TvChannelRow), matching: find.text('2')),
+      findsOneWidget,
+    );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();

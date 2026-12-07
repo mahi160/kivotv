@@ -18,12 +18,19 @@ final channelLineupProvider =
 class ChannelLineup {
   ChannelLineup(List<Channel> channels)
     : all = List.unmodifiable(channels),
-      _byUrl = {for (final channel in channels) channel.url: channel};
+      _byUrl = {for (final channel in channels) channel.url: channel},
+      _numbers = {
+        for (final (i, channel) in channels.indexed) channel.url: i + 1,
+      };
 
   final List<Channel> all;
   final Map<String, Channel> _byUrl;
+  final Map<String, int> _numbers;
 
   Channel? operator [](String url) => _byUrl[url];
+
+  /// The channel's one number: its 1-based position in [all].
+  int? numberOf(String url) => _numbers[url];
 
   List<Channel> inOrder(List<String>? urls) =>
       urls == null ? all : [for (final url in urls) ?_byUrl[url]];
