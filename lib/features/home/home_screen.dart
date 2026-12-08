@@ -241,7 +241,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final resumeChannel = resume;
     final shelf = shelves.where((s) => s.id == _shelf).firstOrNull;
-    final theme = Theme.of(context);
 
     return PopScope(
       canPop: false,
