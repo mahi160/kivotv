@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/language.dart';
+import '../../../core/widgets/remote_key.dart';
 import '../../../core/widgets/tv_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -30,7 +31,7 @@ class ChannelListPanel extends StatelessWidget {
   });
 
   final List<Channel> channels;
-  final List<int?> channelNumbers;
+  final List<int> channelNumbers;
   final Channel currentChannel;
   final bool showingAll;
   final VoidCallback onShowAll;
