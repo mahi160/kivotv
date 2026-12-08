@@ -8,15 +8,16 @@ import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/focus_ring.dart';
 import '../../../core/widgets/focusable_tap.dart';
 import '../../../core/widgets/glass_surface.dart';
-import '../../../core/widgets/remote_key.dart';
-import '../../../core/widgets/tv_button.dart';
 import '../../../models/channel.dart';
 
 class ChannelListPanel extends StatelessWidget {
   const ChannelListPanel({
     super.key,
     required this.channels,
+    required this.channelNumbers,
     required this.currentChannel,
+    required this.showingAll,
+    required this.onShowAll,
     required this.initialFocusIndex,
     required this.loading,
     required this.scrollController,
@@ -24,12 +25,14 @@ class ChannelListPanel extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onItemFocused,
     required this.initialChannelFocusNode,
-    required this.closeFocusNode,
-    required this.onClose,
+    required this.allFocusNode,
   });
 
   final List<Channel> channels;
+  final List<int?> channelNumbers;
   final Channel currentChannel;
+  final bool showingAll;
+  final VoidCallback onShowAll;
   final int initialFocusIndex;
   final bool loading;
   final ScrollController scrollController;
@@ -37,8 +40,7 @@ class ChannelListPanel extends StatelessWidget {
   final ValueChanged<Channel> onToggleFavorite;
   final ValueChanged<int> onItemFocused;
   final FocusNode initialChannelFocusNode;
-  final FocusNode closeFocusNode;
-  final VoidCallback onClose;
+  final FocusNode allFocusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -66,16 +68,21 @@ class ChannelListPanel extends StatelessWidget {
                     children: [
                       Expanded(
                         child: BiLabel(
-                          'Channels',
-                          'সব চ্যানেল',
+                          showingAll ? 'All channels' : 'Favourites',
+                          showingAll ? 'সব চ্যানেল' : 'প্রিয়',
                           style: theme.textTheme.headlineMedium,
                         ),
                       ),
-                      TvButton(
-                        focusNode: closeFocusNode,
-                        onTap: onClose,
-                        icon: AppIcons.close,
-                        child: Text(context.tr('Close', 'বন্ধ')),
+                      FocusableTap(
+                        focusNode: allFocusNode,
+                        onTap: onShowAll,
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          child: Text(
+                            context.tr('All', 'সব'),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -106,7 +113,7 @@ class ChannelListPanel extends StatelessWidget {
                             final channel = channels[index];
                             return _SidebarRow(
                               key: ValueKey(channel.url),
-                              number: index + 1,
+                              number: channelNumbers[index],
                               channel: channel,
                               isCurrent: channel.url == currentChannel.url,
                               focusNode: index == initialFocusIndex

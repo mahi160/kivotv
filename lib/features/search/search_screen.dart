@@ -176,17 +176,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       },
       child: Scaffold(
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 880),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.tvEdge,
-                  AppSpacing.tvTop,
-                  AppSpacing.tvEdge,
-                  0,
-                ),
-                child: Column(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.tvEdge,
+              AppSpacing.tvTop,
+              AppSpacing.tvEdge,
+              0,
+            ),
+            child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
@@ -228,21 +225,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         onChanged: _onChanged,
                         style: theme.textTheme.titleMedium,
                         decoration: InputDecoration(
-                          labelText: context.tr('Channel name', 'চ্যানেলের নাম'),
                           hintText: context.tr(
                             'For example, Star Sports',
                             'যেমন, Star Sports',
                           ),
-                          prefixIcon: const AppIcon(AppIcons.search),
+                          prefixIcon: const AppIcon(AppIcons.search, size: 20),
                         ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Expanded(child: _buildResults()),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 880),
+                          child: _buildResults(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
           ),
         ),
       ),
@@ -264,8 +267,40 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildResults() {
     final tr = context.tr;
     if (_query.isEmpty) {
-      return _status(
-        tr('Type a channel name to search.', 'খুঁজতে চ্যানেলের নাম লিখুন।'),
+      final recents = ref.watch(recentProvider).value ?? const <Channel>[];
+      final lineup = ref.watch(channelLineupProvider).value;
+      final channels = <String, Channel>{};
+      for (final channel in recents) {
+        final current = lineup?[channel.url] ?? channel;
+        channels[current.url] = current;
+      }
+      for (final channel in lineup?.all ?? const <Channel>[]) {
+        if (channel.isFavorite) channels[channel.url] = channel;
+      }
+      if (channels.isEmpty) {
+        return _status(
+          tr('No recent or favourite channels.', 'সাম্প্রতিক বা পছন্দের কোনো চ্যানেল নেই।'),
+        );
+      }
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.focusBleed,
+          AppSpacing.focusBleed,
+          AppSpacing.focusBleed,
+          AppSpacing.xl,
+        ),
+        children: [
+          for (final channel in channels.values)
+            TvChannelRow(
+              key: ValueKey(channel.url),
+              channel: channel,
+              subtitle: channel.isFavorite
+                  ? tr('Favourite', 'পছন্দের')
+                  : tr('Recently watched', 'সম্প্রতি দেখা'),
+              number: lineup?.numberOf(channel.url),
+              onOpen: () => _open(channel),
+            ),
+        ],
       );
     }
     if (_results.isEmpty) {

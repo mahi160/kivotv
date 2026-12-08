@@ -29,8 +29,24 @@ class LogoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = KivoColors.of(context);
+    var hash = 0;
+    for (final codeUnit in name.codeUnits) {
+      hash = (hash * 31 + codeUnit) & 0x7fffffff;
+    }
+    final brightness = Theme.of(context).brightness;
+    final paletteHue = HSLColor.fromColor(c.focus).hue;
+    final hue = (paletteHue + hash % 360) % 360;
+    final fallbackColor = HSLColor.fromAHSL(
+      1,
+      hue,
+      .42,
+      brightness == Brightness.dark ? .24 : .82,
+    ).toColor();
+    final foreground = brightness == Brightness.dark
+        ? Colors.white
+        : Colors.black;
     final fallback = ColoredBox(
-      color: c.panelHi,
+      color: fallbackColor,
       child: Center(
         child: FittedBox(
           child: Padding(
@@ -40,7 +56,7 @@ class LogoCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: c.text,
+                color: foreground,
               ),
             ),
           ),

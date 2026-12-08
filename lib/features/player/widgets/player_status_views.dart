@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/language.dart';
+import '../../../models/channel.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/channel_logo.dart';
 import '../../../core/widgets/remote_key.dart';
 import '../playback_session.dart';
 
@@ -102,8 +104,8 @@ class StreamErrorView extends StatelessWidget {
                 Text(
                   switch (error) {
                     PlaybackError.channelUnavailable => context.tr(
-                      'This channel is unavailable.',
-                      'এই চ্যানেলটি পাওয়া যাচ্ছে না।',
+                      'Press OK to try again or change channel.',
+                      'আবার চেষ্টা করতে বা চ্যানেল বদলাতে OK চাপুন।',
                     ),
                     PlaybackError.noWorkingChannel => context.tr(
                       'No working channel found.',
@@ -145,8 +147,14 @@ class StreamErrorView extends StatelessWidget {
 
 /// Big channel number shown while the user types digits on the remote.
 class ChannelNumberEntry extends StatelessWidget {
-  const ChannelNumberEntry({super.key, required this.digits});
+  const ChannelNumberEntry({
+    super.key,
+    required this.digits,
+    required this.channel,
+  });
+
   final String digits;
+  final Channel? channel;
 
   @override
   Widget build(BuildContext context) {
@@ -157,15 +165,44 @@ class ChannelNumberEntry extends StatelessWidget {
         color: c.night,
         borderRadius: BorderRadius.circular(AppSpacing.radius),
       ),
-      child: Text(
-        digits,
-        style: TextStyle(
-          color: c.text,
-          fontSize: 44,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 2,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            digits,
+            style: TextStyle(
+              color: c.text,
+              fontSize: 44,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          if (channel case final target?) ...[
+            ExcludeSemantics(
+              child: SizedBox(
+                width: 48,
+                child: LogoCard(logoUrl: target.logo, name: target.name),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              target.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: c.text,
+              ),
+            ),
+          ] else
+            Text(
+              context.tr('No channel $digits', 'চ্যানেল $digits নেই'),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: c.text,
+              ),
+            ),
+        ],
       ),
     );
   }

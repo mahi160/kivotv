@@ -188,12 +188,14 @@ void main() {
     );
     await _move(tester, LogicalKeyboardKey.arrowUp);
     await _ok(tester);
-    expect(find.text('Type a channel name to search.'), findsOneWidget);
+    expect(find.text(_sport.name), findsOneWidget);
+    expect(find.text(_news.name), findsOneWidget);
     expect(tester.testTextInput.isVisible, isTrue);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Find a channel'), findsOneWidget);
+    expect(find.text(_sport.name), findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
 
     await tester.enterText(find.byType(TextField), 'Weekend');
@@ -201,6 +203,7 @@ void main() {
     await tester.runAsync(() async => db.channels(query: 'Weekend'));
     await tester.pumpAndSettle();
     expect(find.text(_sport.name), findsOneWidget);
+    expect(find.text(_news.name), findsNothing);
     // The result carries its lineup number, as on its Home tile.
     expect(
       find.descendant(of: find.byType(TvChannelRow), matching: find.text('2')),
@@ -264,7 +267,7 @@ void main() {
     for (final button in ['Search', 'Settings']) {
       _expectShape(tester, find.text(button), AppSpacing.pill);
     }
-    final resume = find.text('You were watching this');
+    final resume = find.text('Watch again');
     _expectShape(tester, resume, AppSpacing.radius);
     expect(_box(tester, resume).gradient, isNull);
     _expectShape(tester, find.text('Sports'), AppSpacing.radius);

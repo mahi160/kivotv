@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivo/core/db/database_service.dart';
@@ -20,40 +21,65 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final palette in KivoPalette.values) {
-    for (final brightness in Brightness.values) {
-      final c = palette.colors(brightness);
-      final name = '${palette.label} ${brightness.name}';
+  for (final size in [
+    const Size(800, 450),
+    const Size(960, 540),
+    const Size(1280, 720),
+  ]) {
+    for (final palette in KivoPalette.values) {
+      for (final brightness in Brightness.values) {
+        final colors = palette.colors(brightness);
+        final label = '${palette.label} ${brightness.name} at $size';
 
-      testWidgets('$name: Audio sync buttons are edged at rest', (
-        tester,
-      ) async {
-        await _mountSettings(tester, palette, brightness);
-        for (final label in ['Sound earlier', 'Sound later']) {
-          final box = _decoration(
-            find.descendant(
-              of: find.ancestor(
-                of: find.text(label),
-                matching: find.byType(TvButton),
-              ),
-              matching: find.byType(Container),
-            ),
+        testWidgets('$label: details panel follows D-pad focus and fits', (
+          tester,
+        ) async {
+          await _mountSettings(tester, palette, brightness, size);
+          expect(find.text('App language'), findsWidgets);
+          expect(find.text('Choose English or Bangla for the app.'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          final sortRow = find.ancestor(
+            of: find.text('Sort A to Z'),
+            matching: find.byType(FocusableTap),
           );
-          final edge = (box.border as Border?)?.top.color ?? box.color!;
-          expect(_contrast(edge, c.panel), greaterThanOrEqualTo(3));
-        }
-      });
+          Focus.of(tester.element(sortRow)).requestFocus();
+          await tester.pumpAndSettle();
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+          expect(find.text('Adjust sound timing to match your TV picture.'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
 
-      testWidgets('$name: the switch is visible both On and Off', (
-        tester,
-      ) async {
-        await _mountSettings(tester, palette, brightness);
-        // Sort A to Z starts On; turn it Off to see both states in one theme.
-        _expectSwitchVisible(tester, 'Sort A to Z', c, on: true);
-        await tester.tap(find.text('Sort A to Z'));
-        await tester.pumpAndSettle();
-        _expectSwitchVisible(tester, 'Sort A to Z', c, on: false);
-      });
+        testWidgets('$label: Audio sync buttons are edged at rest', (
+          tester,
+        ) async {
+          await _mountSettings(tester, palette, brightness, size);
+          for (final text in ['Sound earlier', 'Sound later']) {
+            final box = _decoration(
+              find.descendant(
+                of: find.ancestor(
+                  of: find.text(text),
+                  matching: find.byType(TvButton),
+                ),
+                matching: find.byType(Container),
+              ),
+            );
+            final edge = (box.border as Border?)?.top.color ?? box.color!;
+            expect(_contrast(edge, colors.panel), greaterThanOrEqualTo(3));
+          }
+        });
+
+        testWidgets('$label: switch is visible both On and Off', (
+          tester,
+        ) async {
+          await _mountSettings(tester, palette, brightness, size);
+          _expectSwitchVisible(tester, 'Sort A to Z', colors, on: true);
+          await tester.tap(find.text('Sort A to Z'));
+          await tester.pumpAndSettle();
+          _expectSwitchVisible(tester, 'Sort A to Z', colors, on: false);
+        });
+      }
     }
   }
 }
@@ -61,7 +87,7 @@ void main() {
 void _expectSwitchVisible(
   WidgetTester tester,
   String row,
-  KivoColors c, {
+  KivoColors colors, {
   required bool on,
 }) {
   final rowFinder = find.ancestor(
@@ -76,41 +102,34 @@ void _expectSwitchVisible(
     of: rowFinder,
     matching: find.byType(AnimatedContainer),
   );
-  final track =
-      tester.widget<AnimatedContainer>(trackFinder).decoration!
-          as BoxDecoration;
-  // AnimatedContainer builds a Container itself; the knob is the innermost.
+  final track = tester.widget<AnimatedContainer>(trackFinder).decoration! as BoxDecoration;
   final knob = _decoration(
     find.descendant(of: trackFinder, matching: find.byType(Container)).last,
   );
-  // The row rests on panel and turns panelHi when focused.
-  for (final ground in [c.panel, c.panelHi]) {
+  for (final ground in [colors.panel, colors.panelHi]) {
     final edge = (track.border as Border?)?.top.color ?? track.color!;
-    final fill = track.color == null || track.color!.a == 0
-        ? ground
-        : track.color!;
+    final fill = track.color == null || track.color!.a == 0 ? ground : track.color!;
     expect(_contrast(edge, ground), greaterThanOrEqualTo(3));
     expect(_contrast(knob.color!, fill), greaterThanOrEqualTo(3));
   }
 }
 
-BoxDecoration _decoration(Finder container) =>
-    (container.evaluate().first.widget as Container).decoration!
-        as BoxDecoration;
+BoxDecoration _decoration(Finder finder) =>
+    (finder.evaluate().first.widget as Container).decoration! as BoxDecoration;
 
 Future<void> _mountSettings(
   WidgetTester tester,
   KivoPalette palette,
   Brightness brightness,
+  Size size,
 ) async {
-  await tester.binding.setSurfaceSize(const Size(960, 540));
+  await tester.binding.setSurfaceSize(size);
   final db = DatabaseService.forTesting();
   final container = ProviderContainer(
     overrides: [
       repositoryProvider.overrideWithValue(PlaylistRepository(database: db)),
     ],
   );
-  // Real database IO only completes outside the fake clock.
   await tester.runAsync(() async {
     final playlists = container.listen(playlistsProvider.future, (_, _) {});
     await playlists.read();

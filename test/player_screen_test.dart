@@ -113,10 +113,19 @@ void main() {
 
     // Charlie is not a favourite; its lineup number still tunes it.
     await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pump();
+    expect(find.text(charlie.name), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pump();
     expect(playing(), charlie.name);
     expect(find.text('channel 3 of 4'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit9);
+    await tester.pump();
+    expect(find.text('No channel 9'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(playing(), charlie.name);
 
     // The channel list numbers it the same.
     final row = find.ancestor(

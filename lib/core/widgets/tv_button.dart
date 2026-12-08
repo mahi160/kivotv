@@ -21,6 +21,7 @@ class TvButton extends StatelessWidget {
     this.selected = false,
     this.outlined = false,
     this.height = AppSpacing.buttonHeight,
+    this.onFocusChange,
   });
 
   final VoidCallback onTap;
@@ -41,6 +42,7 @@ class TvButton extends StatelessWidget {
   /// it still reads as a button against the same fill.
   final bool outlined;
   final double height;
+  final ValueChanged<bool>? onFocusChange;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +56,7 @@ class TvButton extends StatelessWidget {
         focusNode: focusNode,
         autofocus: autofocus,
         onTap: onTap,
+        onFocusChange: onFocusChange,
         builder: (_, focused) {
           final fill = focused
               ? c.focus

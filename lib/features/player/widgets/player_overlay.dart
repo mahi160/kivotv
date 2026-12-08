@@ -140,24 +140,6 @@ class PlayerOverlay extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
-        Flexible(
-          child: RemoteHintBar(
-            gap: 20,
-            hints: [
-              RemoteHint(
-                const RemoteKey.icon(AppIcons.upDown),
-                'Change channel',
-                'চ্যানেল বদলান',
-              ),
-              RemoteHint(
-                const RemoteKey.label('0'),
-                'Last channel',
-                'আগের চ্যানেল',
-              ),
-            ],
-          ),
-        ),
       ],
     );
 
@@ -268,7 +250,16 @@ class PlayerOverlay extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: [now, const SizedBox(height: 20), controls],
+                    children: [
+                      now,
+                      const SizedBox(height: AppSpacing.xs),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _OverlayHintGlyphs(),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      controls,
+                    ],
                   ),
                 ),
               ),
@@ -276,6 +267,28 @@ class PlayerOverlay extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _OverlayHintGlyphs extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final c = KivoColors.of(context);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: c.muted,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(AppIcons.upDown, size: 16, color: c.muted),
+        const SizedBox(width: 4),
+        Text(context.tr('Change channel', 'চ্যানেল বদলান'), style: style),
+        const SizedBox(width: AppSpacing.md),
+        Text('0', style: style),
+        const SizedBox(width: 4),
+        Text(context.tr('Last channel', 'আগের চ্যানেল'), style: style),
+      ],
     );
   }
 }

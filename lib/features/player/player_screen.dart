@@ -65,6 +65,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   String _digits = '';
   Timer? _digitTimer;
 
+  Channel? get _digitTarget {
+    final number = int.tryParse(_digits);
+    final channels = _channels;
+    return number != null && number > 0 && number <= channels.length
+        ? channels[number - 1]
+        : null;
+  }
+
   static final _digitKeys = <LogicalKeyboardKey, int>{
     LogicalKeyboardKey.digit0: 0,
     LogicalKeyboardKey.numpad0: 0,
@@ -100,7 +108,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   int _sidebarFocusedIndex = -1;
   int _sidebarTargetIndex = -1;
   final _sidebarTargetFocus = FocusNode();
-  final _sidebarCloseFocus = FocusNode();
+  final _sidebarAllFocus = FocusNode();
 
   // ── focus ──────────────────────────────────────────────────────────────────
   final _rootFocus = FocusNode();
@@ -120,6 +128,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   List<Channel> get _effectiveZapList =>
       _lineup?.inOrder(_favouriteUrls) ?? const [];
+
+  bool get _sidebarShowingAll => _favouriteUrls == null;
 
   // ────────────────────────────────────────────────────────────────────────────
 
@@ -206,7 +216,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _audioDelaySubscription?.close();
     _sidebarScroll.dispose();
     _sidebarTargetFocus.dispose();
-    _sidebarCloseFocus.dispose();
+    _sidebarAllFocus.dispose();
     _rootFocus.dispose();
     _playFocusNode.dispose();
     _listFocusNode.dispose();
@@ -306,19 +316,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   void _openChannelList() {
-    final current = _session.indexIn(_channels);
+    final channels = _effectiveZapList;
+    final current = channels.indexWhere(
+      (channel) => channel.url == _session.current.url,
+    );
     setState(() {
       _showChannelList = true;
       _sidebarTargetIndex = current >= 0
           ? current
-          : (_channels.isEmpty ? -1 : 0);
+          : (channels.isEmpty ? -1 : 0);
       _sidebarFocusedIndex = _sidebarTargetIndex;
     });
     _hideTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_showChannelList) return;
       if (_sidebarTargetIndex < 0 || !_sidebarScroll.hasClients) {
-        _focus(_sidebarCloseFocus);
+        _focus(_sidebarAllFocus);
         return;
       }
       final offset = _sidebarTargetIndex * AppSpacing.tvSidebarTile - 180;
@@ -395,7 +408,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _open(list[n - 1]);
     }
     if (_showChannelList) {
-      _focus(_sidebarCloseFocus);
+      _focus(_sidebarAllFocus);
     } else {
       _showControls();
     }
@@ -425,12 +438,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       final isUp =
           key == LogicalKeyboardKey.arrowUp ||
           key == LogicalKeyboardKey.channelUp;
-      if (!_sidebarCloseFocus.hasFocus && _channels.isNotEmpty) {
-        if (isDown && _sidebarFocusedIndex >= _channels.length - 1) {
+      if (!_sidebarAllFocus.hasFocus && _effectiveZapList.isNotEmpty) {
+        if (isDown && _sidebarFocusedIndex >= _effectiveZapList.length - 1) {
           return KeyEventResult.handled;
         }
         if (isUp && _sidebarFocusedIndex == 0) {
-          _focus(_sidebarCloseFocus);
+          _focus(_sidebarAllFocus);
           return KeyEventResult.handled;
         }
       }
@@ -630,8 +643,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     child: FocusScope(
                       node: _sidebarScopeNode,
                       child: ChannelListPanel(
-                        channels: _channels,
+                        channels: _effectiveZapList,
+                        channelNumbers: [
+                          for (final channel in _effectiveZapList)
+                            _lineup?.numberOf(channel.url),
+                        ],
                         currentChannel: currentChannel,
+                        showingAll: _sidebarShowingAll,
+                        onShowAll: () {
+                          setState(() => _favouriteUrls = null);
+                          _sidebarScroll.jumpTo(0);
+                          _sidebarFocusedIndex = -1;
+                          _focus(_sidebarAllFocus);
+                        },
                         initialFocusIndex: _sidebarTargetIndex,
                         loading: lineup.isLoading && !lineup.hasValue,
                         scrollController: _sidebarScroll,
@@ -643,8 +667,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         onToggleFavorite: _toggleFavorite,
                         onItemFocused: (i) => _sidebarFocusedIndex = i,
                         initialChannelFocusNode: _sidebarTargetFocus,
-                        closeFocusNode: _sidebarCloseFocus,
-                        onClose: _closeChannelList,
+                        allFocusNode: _sidebarAllFocus,
                       ),
                     ),
                   ),
@@ -656,7 +679,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 Positioned(
                   top: AppSpacing.tvEdge,
                   right: AppSpacing.tvEdge,
-                  child: ChannelNumberEntry(digits: _digits),
+                  child: ChannelNumberEntry(
+                    digits: _digits,
+                    channel: _digitTarget,
+                  ),
                 ),
 
               // ── Auto-skip toast ───────────────────────────────────────────

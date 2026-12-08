@@ -20,6 +20,7 @@ class FocusableTap extends StatefulWidget {
     this.onMenu,
     this.focusNode,
     this.autofocus = false,
+    this.onFocusChange,
   });
 
   final VoidCallback onTap;
@@ -29,6 +30,7 @@ class FocusableTap extends StatefulWidget {
   final VoidCallback? onMenu;
   final FocusNode? focusNode;
   final bool autofocus;
+  final ValueChanged<bool>? onFocusChange;
 
   /// Called every build with the current focus state.
   final Widget Function(BuildContext context, bool focused) builder;
@@ -51,6 +53,7 @@ class _FocusableTapState extends State<FocusableTap> {
       autofocus: widget.autofocus,
       onFocusChange: (v) {
         setState(() => _focused = v);
+        widget.onFocusChange?.call(v);
         if (!v) {
           _pendingScroll = false;
           return;

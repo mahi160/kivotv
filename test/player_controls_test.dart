@@ -125,24 +125,27 @@ void main() {
     (tester) async {
       final scroll = ScrollController();
       final initialFocus = FocusNode();
-      final closeFocus = FocusNode();
+      final allFocus = FocusNode();
       addTearDown(scroll.dispose);
       addTearDown(initialFocus.dispose);
-      addTearDown(closeFocus.dispose);
+      addTearDown(allFocus.dispose);
       final other = _channel.copyWith(
         id: '2',
         name: 'Weekend Sports',
         url: 'https://tv.example/sport',
       );
       Channel? selected;
-      var closed = false;
+      var showedAll = false;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
           home: Scaffold(
             body: ChannelListPanel(
               channels: [other, _channel],
+              channelNumbers: [2, 1],
               currentChannel: _channel,
+              showingAll: false,
+              onShowAll: () => showedAll = true,
               initialFocusIndex: 1,
               loading: false,
               scrollController: scroll,
@@ -150,15 +153,15 @@ void main() {
               onToggleFavorite: (_) {},
               onItemFocused: (_) {},
               initialChannelFocusNode: initialFocus,
-              closeFocusNode: closeFocus,
-              onClose: () => closed = true,
+              allFocusNode: allFocus,
             ),
           ),
         ),
       );
       expect(find.text('Playing'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
-      _expectRadius(tester, 'Close', AppSpacing.pill);
+      expect(find.text('Favourites'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Close'), findsNothing);
       _expectRadius(tester, other.name, AppSpacing.radius);
       expect(_glassShadows(tester), isEmpty);
       initialFocus.requestFocus();
@@ -166,11 +169,10 @@ void main() {
       _expectFocused(tester, _channel.name);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       expect(selected, _channel);
-      closeFocus.requestFocus();
+      allFocus.requestFocus();
       await tester.pumpAndSettle();
-      _expectFocused(tester, 'Close');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
-      expect(closed, isTrue);
+      expect(showedAll, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

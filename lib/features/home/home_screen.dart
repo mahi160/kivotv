@@ -328,11 +328,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                       const SizedBox(height: 22),
                                     ],
-                                    BiLabel(
-                                      shelf.label,
-                                      banglaGroups[shelf.label],
-                                      style: theme.textTheme.headlineMedium,
-                                    ),
                                     Expanded(
                                       child: Focus(
                                         focusNode: _gridArea,
@@ -492,7 +487,7 @@ class _Rail extends StatelessWidget {
   }
 }
 
-/// "Watch again": one big button for the last channel watched.
+/// One big button for returning to the last channel watched.
 class _ResumeCard extends StatelessWidget {
   const _ResumeCard({
     required this.channel,
@@ -545,8 +540,8 @@ class _ResumeCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       BiLabel(
-                        'You were watching this',
-                        'শেষবার এটা দেখছিলেন',
+                        'Watch again',
+                        'আবার দেখুন',
                         style: theme.textTheme.bodyMedium,
                       ),
                     ],
@@ -555,11 +550,7 @@ class _ResumeCard extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 const RemoteKey.label('OK'),
                 const SizedBox(width: 7),
-                BiLabel(
-                  'Watch again',
-                  'আবার দেখুন',
-                  style: theme.textTheme.titleMedium,
-                ),
+
               ],
             ),
           ),
