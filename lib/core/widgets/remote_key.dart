@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../language.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import 'app_icon.dart';
 
 /// A label in the chosen app language; English when [bangla] is null.
@@ -56,7 +57,7 @@ class RemoteKey extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(AppSpacing.pill),
         ),
         child: switch (icon) {
           final icon? => AppIcon(icon, size: 15, color: glyph),

@@ -3,12 +3,15 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
 /// A floating video overlay with a bounded blur and a readable tint.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({super.key, required this.child});
 
-  static const _corners = BorderRadius.all(Radius.circular(18));
+  static const _corners = BorderRadius.all(
+    Radius.circular(AppSpacing.glassRadius),
+  );
   static final _blur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
 
   final Widget child;
@@ -23,30 +26,14 @@ class GlassSurface extends StatelessWidget {
         color: tint,
         borderRadius: _corners,
         border: Border.all(color: colors.text.withValues(alpha: 0.16)),
-        gradient: opaque
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.alphaBlend(colors.text.withValues(alpha: 0.06), tint),
-                  tint,
-                ],
-              ),
       ),
       child: child,
     );
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: _corners,
-        boxShadow: [BoxShadow(color: Color(0x42000000), blurRadius: 14)],
-      ),
-      child: opaque
-          ? surface
-          : ClipRRect(
-              borderRadius: _corners,
-              child: BackdropFilter(filter: _blur, child: surface),
-            ),
-    );
+    return opaque
+        ? surface
+        : ClipRRect(
+            borderRadius: _corners,
+            child: BackdropFilter(filter: _blur, child: surface),
+          );
   }
 }

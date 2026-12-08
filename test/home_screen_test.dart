@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:kivo/core/db/database_service.dart';
 import 'package:kivo/core/router/app_router.dart';
 import 'package:kivo/core/theme/app_colors.dart';
+import 'package:kivo/core/theme/app_spacing.dart';
 import 'package:kivo/core/theme/app_theme.dart';
+import 'package:kivo/core/widgets/channel_card.dart';
+import 'package:kivo/core/widgets/focus_ring.dart';
 import 'package:kivo/core/widgets/tv_channel_row.dart';
 import 'package:kivo/features/home/home_screen.dart';
 import 'package:kivo/features/search/search_screen.dart';
@@ -254,6 +257,28 @@ void main() {
     expect(find.text('Playing ${_sport.name}'), findsOneWidget);
   });
 
+  testWidgets('buttons are pills; tiles, rows and the resume card are flat', (
+    tester,
+  ) async {
+    await _mountHome(tester, size: const Size(960, 540), history: true);
+    for (final button in ['Search', 'Settings']) {
+      _expectShape(tester, find.text(button), AppSpacing.pill);
+    }
+    final resume = find.text('You were watching this');
+    _expectShape(tester, resume, AppSpacing.radius);
+    expect(_box(tester, resume).gradient, isNull);
+    _expectShape(tester, find.text('Sports'), AppSpacing.radius);
+    _expectTiles(tester);
+
+    for (final screen in ['Settings', 'Search']) {
+      await tester.tap(find.text(screen));
+      await tester.pumpAndSettle();
+      _expectShape(tester, find.text('Back'), AppSpacing.pill);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('Back closes Settings and OK reopens it', (tester) async {
     await _mountHome(tester, size: const Size(960, 540));
     await _move(tester, LogicalKeyboardKey.arrowUp);
@@ -281,6 +306,39 @@ void main() {
     expect(container.read(paletteProvider), KivoPalette.jamun);
     expect(find.text('In use'), findsOneWidget);
   });
+}
+
+/// The focusable around [label] is drawn and ringed with [radius].
+void _expectShape(WidgetTester tester, Finder label, double radius) {
+  final ring = find.ancestor(of: label, matching: find.byType(FocusRing));
+  expect(tester.widget<FocusRing>(ring.first).radius, radius);
+  expect(_box(tester, label).borderRadius, BorderRadius.circular(radius));
+}
+
+/// Every grid tile rings its logo and clips it at the one small radius.
+void _expectTiles(WidgetTester tester) {
+  final cards = find.byType(ChannelCard);
+  expect(cards, findsWidgets);
+  final rings = find.descendant(of: cards, matching: find.byType(FocusRing));
+  expect(rings, findsNWidgets(cards.evaluate().length));
+  for (final ring in tester.widgetList<FocusRing>(rings)) {
+    expect(ring.radius, AppSpacing.radius);
+  }
+  for (final logo in tester.widgetList<ClipRRect>(
+    find.descendant(of: cards, matching: find.byType(ClipRRect)),
+  )) {
+    expect(logo.borderRadius, BorderRadius.circular(AppSpacing.radius));
+  }
+}
+
+/// The surface directly inside the focus ring around [label].
+BoxDecoration _box(WidgetTester tester, Finder label) {
+  final ring = find.ancestor(of: label, matching: find.byType(FocusRing));
+  final surface = find.descendant(
+    of: ring.first,
+    matching: find.byType(Container),
+  );
+  return tester.widget<Container>(surface.first).decoration! as BoxDecoration;
 }
 
 Future<void> _ok(WidgetTester tester) =>

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kivo/core/theme/app_spacing.dart';
 import 'package:kivo/core/theme/app_theme.dart';
 import 'package:kivo/core/widgets/focus_ring.dart';
+import 'package:kivo/core/widgets/glass_surface.dart';
 import 'package:kivo/features/player/drift_tracker.dart';
 import 'package:kivo/features/player/widgets/channel_list_panel.dart';
 import 'package:kivo/features/player/widgets/player_overlay.dart';
@@ -95,6 +97,10 @@ void main() {
           }
           expect(listFocus.hasPrimaryFocus, isTrue);
           _expectFocused(tester, 'Channels');
+          for (final button in [isPlaying ? 'Pause' : 'Play', 'Channels']) {
+            _expectRadius(tester, button, AppSpacing.pill);
+          }
+          expect(_glassShadows(tester), isEmpty);
           await tester.sendKeyEvent(LogicalKeyboardKey.select);
           expect(openedChannels, isTrue);
 
@@ -152,6 +158,9 @@ void main() {
       );
       expect(find.text('Playing'), findsOneWidget);
       expect(find.text('Close'), findsOneWidget);
+      _expectRadius(tester, 'Close', AppSpacing.pill);
+      _expectRadius(tester, other.name, AppSpacing.radius);
+      expect(_glassShadows(tester), isEmpty);
       initialFocus.requestFocus();
       await tester.pumpAndSettle();
       _expectFocused(tester, _channel.name);
@@ -166,6 +175,26 @@ void main() {
     },
   );
 }
+
+/// The focusable holding [label] is ringed with [radius].
+void _expectRadius(WidgetTester tester, String label, double radius) {
+  final ring = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(FocusRing),
+  );
+  expect(tester.widget<FocusRing>(ring.first).radius, radius);
+}
+
+/// Every shadow drawn by the glass surfaces on screen.
+List<BoxShadow> _glassShadows(WidgetTester tester) => [
+  for (final box in tester.widgetList<DecoratedBox>(
+    find.descendant(
+      of: find.byType(GlassSurface),
+      matching: find.byType(DecoratedBox),
+    ),
+  ))
+    if (box.decoration case BoxDecoration(:final boxShadow?)) ...boxShadow,
+];
 
 /// The item holding [label] shows the focus ring, and only that item does.
 void _expectFocused(WidgetTester tester, String label) {

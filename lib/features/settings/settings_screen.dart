@@ -438,7 +438,7 @@ class _Switch extends StatelessWidget {
           decoration: BoxDecoration(
             color: value ? c.text : Colors.transparent,
             border: Border.all(color: value ? c.text : c.muted, width: 2),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppSpacing.pill),
           ),
           child: AnimatedAlign(
             duration: duration,

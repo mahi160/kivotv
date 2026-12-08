@@ -6,8 +6,8 @@ import 'app_icon.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
 
-/// A labelled remote action. Resting: a panel-coloured block. Focused: filled
-/// with the focus colour, ringed, and text switched to ink.
+/// A labelled remote action, always a pill. Resting: a panel-coloured block.
+/// Focused: filled with the focus colour, ringed, and text switched to ink.
 class TvButton extends StatelessWidget {
   const TvButton({
     super.key,
@@ -21,7 +21,6 @@ class TvButton extends StatelessWidget {
     this.selected = false,
     this.outlined = false,
     this.height = AppSpacing.buttonHeight,
-    this.radius = AppSpacing.radius,
   });
 
   final VoidCallback onTap;
@@ -42,7 +41,6 @@ class TvButton extends StatelessWidget {
   /// it still reads as a button against the same fill.
   final bool outlined;
   final double height;
-  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +65,7 @@ class TvButton extends StatelessWidget {
           final ink = focused || primary ? c.ink : c.text;
           return FocusRing(
             focused: focused,
-            radius: radius,
+            radius: AppSpacing.pill,
             child: Container(
               constraints: BoxConstraints(minHeight: height),
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
@@ -76,7 +74,7 @@ class TvButton extends StatelessWidget {
                 border: outlined
                     ? Border.all(color: focused ? fill : c.muted, width: 1.5)
                     : null,
-                borderRadius: BorderRadius.circular(radius),
+                borderRadius: BorderRadius.circular(AppSpacing.pill),
               ),
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.labelLarge?.copyWith(color: ink),

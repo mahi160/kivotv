@@ -252,7 +252,7 @@ class PlayerOverlay extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 5, 12, 2),
                 decoration: BoxDecoration(
                   color: c.night,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppSpacing.pill),
                 ),
                 child: const LiveClock(),
               ),
@@ -315,13 +315,13 @@ class _DeckButton extends StatelessWidget {
           duration: still ? Duration.zero : const Duration(milliseconds: 150),
           child: FocusRing(
             focused: focused,
-            radius: 22,
+            radius: AppSpacing.pill,
             child: Container(
               height: 44,
               padding: const EdgeInsets.fromLTRB(8, 0, 14, 0),
               decoration: BoxDecoration(
                 color: focused ? c.focus : c.panel,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppSpacing.pill),
               ),
               child: ExcludeSemantics(
                 child: Row(

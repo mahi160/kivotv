@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'core/language.dart';
 import 'core/theme/app_colors.dart';
+import 'core/theme/app_spacing.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/kivo_logo.dart';
@@ -150,7 +151,7 @@ class _SplashScreen extends StatelessWidget {
                 backgroundColor: c.panel,
                 valueColor: AlwaysStoppedAnimation<Color>(c.text),
                 minHeight: 4,
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(AppSpacing.radius),
               ),
             ),
             const SizedBox(height: 16),

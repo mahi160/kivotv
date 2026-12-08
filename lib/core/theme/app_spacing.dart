@@ -30,8 +30,14 @@ abstract final class AppSpacing {
   static const tvSidebarWidth = 360.0;
   static const tvSidebarTile = 56.0;
 
-  /// One radius for every surface.
+  /// The small radius shared by tiles, rows and cards.
   static const radius = 4.0;
+
+  /// Every button: large enough to round fully at any height (radii clamp).
+  static const pill = 999.0;
+
+  /// The frosted glass surface, used only over video.
+  static const glassRadius = 18.0;
 
   /// Logo artwork area (iptvidn cards are 139×117 above the printed name).
   static const logoAspect = 139 / 117;
