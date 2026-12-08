@@ -318,7 +318,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _openChannelList() {
     final channels = _effectiveZapList;
     final current = channels.indexWhere(
-      (channel) => channel.url == _session.current.url,
+      (channel) => channel.url == widget.channel.url,
     );
     setState(() {
       _showChannelList = true;
@@ -646,7 +646,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         channels: _effectiveZapList,
                         channelNumbers: [
                           for (final channel in _effectiveZapList)
-                            _lineup?.numberOf(channel.url),
+                            _lineup!.numberOf(channel.url)!,
                         ],
                         currentChannel: currentChannel,
                         showingAll: _sidebarShowingAll,

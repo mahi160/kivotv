@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/language.dart';
+import '../../../core/widgets/tv_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -73,16 +74,10 @@ class ChannelListPanel extends StatelessWidget {
                           style: theme.textTheme.headlineMedium,
                         ),
                       ),
-                      FocusableTap(
+                      TvButton(
                         focusNode: allFocusNode,
                         onTap: onShowAll,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xs),
-                          child: Text(
-                            context.tr('All', 'সব'),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
+                        child: Text(context.tr('All', 'সব')),
                       ),
                     ],
                   ),
