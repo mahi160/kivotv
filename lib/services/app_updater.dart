@@ -79,38 +79,81 @@ class AppUpdater {
     }
     return false;
   }
+}
 
-  /// Downloads [release]'s APK into the app cache and hands it to Android's
-  /// package installer, which shows its own confirmation screen.
-  static Future<void> downloadAndInstall(
-    AppRelease release, {
+/// One download of [release] into the app cache, ending in Android's package
+/// installer, which shows its own confirmation screen. Installer failures are
+/// [PlatformException]s coded `cancelled`, `storage` or `failed`.
+class UpdateDownload {
+  UpdateDownload(this.release, {this.timeout = const Duration(seconds: 30)});
+
+  final AppRelease release;
+
+  /// Longest wait to connect, to get the response, or between body chunks.
+  final Duration timeout;
+
+  final _client = HttpClient();
+  bool _cancelled = false;
+
+  /// Stops the download. The installer is not called after this returns; an
+  /// install already handed to it is Android's to finish or abandon.
+  void cancel() {
+    _cancelled = true;
+    _client.close(force: true);
+  }
+
+  /// False when cancelled first. [onProgress] gets 0 to 1 once per percent,
+  /// and is never called when the server does not say how big the file is.
+  /// After [onInstalling] the future waits for the installer's verdict, which
+  /// may never come if the app is replaced or restarted.
+  Future<bool> run({
     void Function(double progress)? onProgress,
+    void Function()? onInstalling,
   }) async {
-    final cacheDir = await _channel.invokeMethod<String>('cacheDir');
-    final file = File('$cacheDir/kivo-update.apk');
-    final client = HttpClient();
+    File? partial;
     try {
-      final resp = await (await client.getUrl(
-        Uri.parse(release.apkUrl),
-      )).close();
-      if (resp.statusCode != HttpStatus.ok) {
-        throw HttpException('HTTP ${resp.statusCode}');
+      final cacheDir = await AppUpdater._channel.invokeMethod<String>(
+        'cacheDir',
+      );
+      final request = await _client
+          .getUrl(Uri.parse(release.apkUrl))
+          .timeout(timeout);
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('HTTP ${response.statusCode}');
       }
-      final total = resp.contentLength;
+      partial = File('$cacheDir/kivo-update.apk.part');
+      final total = response.contentLength;
       var received = 0;
-      final sink = file.openWrite();
+      var percent = -1;
+      final sink = partial.openWrite();
       try {
-        await for (final chunk in resp) {
+        await for (final chunk in response.timeout(timeout)) {
           sink.add(chunk);
           received += chunk.length;
-          if (total > 0) onProgress?.call(received / total);
+          if (total > 0 && received * 100 ~/ total > percent) {
+            percent = received * 100 ~/ total;
+            onProgress?.call(received / total);
+          }
         }
       } finally {
         await sink.close();
       }
+      if (_cancelled) return false;
+      final apk = await partial.rename('$cacheDir/kivo-update.apk');
+      // Last check: cancel() may have run while the file was renamed.
+      if (_cancelled) return false;
+      onInstalling?.call();
+      await AppUpdater._channel.invokeMethod<void>('install', {
+        'path': apk.path,
+      });
+      return true;
+    } catch (_) {
+      if (_cancelled) return false;
+      rethrow;
     } finally {
-      client.close(force: true);
+      _client.close(force: true);
+      if (partial != null && await partial.exists()) await partial.delete();
     }
-    await _channel.invokeMethod<void>('install', {'path': file.path});
   }
 }
