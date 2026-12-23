@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:kivo/core/language.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +16,7 @@ import 'package:kivo/core/theme/app_theme.dart';
 import 'package:kivo/core/widgets/channel_card.dart';
 import 'package:kivo/core/widgets/focus_ring.dart';
 import 'package:kivo/core/widgets/tv_channel_row.dart';
+import 'package:kivo/core/widgets/update_dialog.dart';
 import 'package:kivo/features/home/home_screen.dart';
 import 'package:kivo/features/search/search_screen.dart';
 import 'package:kivo/features/settings/settings_screen.dart';
@@ -19,9 +25,12 @@ import 'package:kivo/providers/channel_lineup_provider.dart';
 import 'package:kivo/providers/dashboard_provider.dart';
 import 'package:kivo/providers/palette_provider.dart';
 import 'package:kivo/providers/repository_provider.dart';
+import 'package:kivo/services/app_updater.dart';
 import 'package:kivo/services/playlist_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/large_text.dart';
 
 const _news = Channel(
   id: 'news',
@@ -37,11 +46,98 @@ const _sport = Channel(
 );
 
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    await loadKivoFont();
   });
+
+  for (final scale in largeTextScales) {
+    for (final language in AppLanguage.values) {
+      testWidgets('the guide fits ${language.name} text at $scale', (
+        tester,
+      ) async {
+        useTextScale(tester, scale);
+        final lineup = [
+          const Channel(
+            id: '1',
+            name: 'Independent Television Network Bangladesh International',
+            url: 'https://tv.example/long',
+            group: 'Entertainment',
+          ),
+          const Channel(
+            id: '2',
+            name: 'বাংলাদেশ টেলিভিশন চট্টগ্রাম আন্তর্জাতিক সম্প্রচার',
+            url: 'https://tv.example/bangla',
+            group: 'News',
+          ),
+        ];
+        await _mountHome(
+          tester,
+          size: const Size(800, 450),
+          lineup: lineup,
+          history: true,
+          language: language,
+        );
+        expect(tester.takeException(), isNull);
+        expect(clippedText(tester), isEmpty);
+        // Watch again → header → back down, then into the grid.
+        for (final key in [
+          LogicalKeyboardKey.arrowUp,
+          LogicalKeyboardKey.arrowDown,
+          LogicalKeyboardKey.arrowDown,
+        ]) {
+          await _move(tester, key);
+        }
+        expect(tester.takeException(), isNull);
+        await _ok(tester);
+        expect(find.textContaining('Playing'), findsOneWidget);
+      });
+    }
+  }
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('channels that load under a dialog leave the remote on it', (
+    tester,
+  ) async {
+    final db = await _mountHome(
+      tester,
+      size: const Size(1280, 720),
+      empty: true,
+    );
+    final home = tester.element(find.byType(HomeScreen));
+    final container = ProviderScope.containerOf(home, listen: false);
+    unawaited(
+      showUpdateDialog(
+        home,
+        const AppRelease(version: '9.0.0', apkUrl: 'https://tv.example/apk'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() async {
+      final playlist = await db.upsertPlaylist(
+        name: 'Example TV',
+        url: 'https://tv.example/playlist',
+      );
+      await db.replaceChannels(playlistId: playlist, channels: [_news]);
+      final channels = container.listen(channelLineupProvider.future, (_, _) {});
+      container.invalidate(channelLineupProvider);
+      await channels.read();
+    });
+    await tester.pumpAndSettle();
+    expect(find.text(_news.name), findsOneWidget);
+
+    // The remote is still on the dialog: Later closes it, playing nothing.
+    await _move(tester, LogicalKeyboardKey.arrowLeft);
+    await _ok(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('Playing'), findsNothing);
+
+    // Closing it hands the remote to the guide that arrived meanwhile.
+    await _ok(tester);
+    expect(find.text('Playing ${_news.name}'), findsOneWidget);
+  });
 
   testWidgets('one OK resumes the latest channel and Back restores the guide', (
     tester,
@@ -132,7 +228,9 @@ void main() {
   ) async {
     await _mountHome(tester, size: const Size(960, 540));
 
-    expect(find.text('All'), findsNWidgets(2));
+    final all = find.text('All').hitTestable();
+    expect(all, findsOneWidget);
+    expect(tester.getSemantics(all), isSemantics(isButton: true, isSelected: true));
     expect(find.text('Watch again'), findsNothing);
     await _ok(tester);
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
@@ -141,6 +239,64 @@ void main() {
     await tester.pumpAndSettle();
     await _ok(tester);
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
+  });
+
+  testWidgets('compact guide tiles keep similar names readable', (
+    tester,
+  ) async {
+    final names = [
+      'Evening News',
+      'Weekend Sports',
+      'Star Sports Select 1',
+      'Star Sports Select 2',
+      'সময় টেলিভিশন চট্টগ্রাম',
+    ];
+    final lineup = [
+      for (final (i, name) in names.indexed)
+        Channel(id: '$i', name: name, url: 'https://tv.example/$i'),
+    ];
+    final db = await _mountHome(
+      tester,
+      size: const Size(800, 450),
+      lineup: lineup,
+    );
+    await tester.runAsync(
+      () => db.setFavorite('https://tv.example/1', true),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+      listen: false,
+    );
+    container.invalidate(channelLineupProvider);
+    await _drain(tester, db);
+
+    for (final name in names) {
+      final tile = find.descendant(
+        of: find.byType(ChannelCard),
+        matching: find.text(name),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(tile).didExceedMaxLines,
+        isFalse,
+        reason: name,
+      );
+    }
+    final starred = tester.getSemantics(
+      find.descendant(
+        of: find.byType(ChannelCard),
+        matching: find.text('Weekend Sports'),
+      ).first,
+    );
+    for (final part in [
+      RegExp(r'Channel \d'),
+      RegExp('Weekend Sports'),
+      RegExp('Favourite'),
+    ]) {
+      expect(starred.label, contains(part));
+    }
+    // The number is announced once, as "Channel n".
+    expect(RegExp(r'\d').allMatches(starred.label), hasLength(1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a guide group filters browsing, not playback order', (
@@ -168,14 +324,248 @@ void main() {
     expect(find.text('Playing ${_news.name}'), findsOneWidget);
   });
 
-  testWidgets('Home offers search when there are no channel groups', (
+  testWidgets('reduced motion scrolls to the focused tile at once', (
+    tester,
+  ) async {
+    final lineup = [
+      for (var i = 0; i < 30; i++)
+        Channel(id: '$i', name: 'Channel $i', url: 'https://tv.example/$i'),
+    ];
+    await _mountHome(tester, size: const Size(960, 540), lineup: lineup);
+    ScrollPosition grid() => tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(GridView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    Future<double> settledOffsetAfterDown({required bool still}) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: still);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      // Focus, then the scroll that follows it.
+      await tester.pump();
+      await tester.pump();
+      final immediate = grid().pixels;
+      await tester.pumpAndSettle();
+      return still ? immediate - grid().pixels : grid().pixels - immediate;
+    }
+
+    addTearDown(
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await settledOffsetAfterDown(still: false); // Onto a lower row.
+    expect(await settledOffsetAfterDown(still: false), greaterThan(0));
+    final before = grid().pixels;
+    expect(await settledOffsetAfterDown(still: true), 0);
+    expect(grid().pixels, greaterThan(before));
+  });
+
+  testWidgets('clicking a group selects it and moves to its first channel', (
+    tester,
+  ) async {
+    await _mountHome(tester, size: const Size(960, 540));
+    Future<void> click(String group) async {
+      await tester.tap(find.text(group));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> play(Channel channel) async {
+      await _ok(tester);
+      expect(find.text('Playing ${channel.name}'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    // Before any playback: a Back right after the player is an echo guard.
+    await click('Sports');
+    await tester.binding.handlePopRoute(); // Back returns to All.
+    await tester.pumpAndSettle();
+    await play(_news);
+
+    await click('Sports'); // All is active and News is first.
+    await play(_sport);
+    await click('Sports'); // Already selected.
+    await play(_sport);
+
+    // Rail → News → its first channel, by remote.
+    await _move(tester, LogicalKeyboardKey.arrowLeft);
+    await _move(tester, LogicalKeyboardKey.arrowUp);
+    await _move(tester, LogicalKeyboardKey.arrowRight);
+    await play(_news);
+  });
+
+  testWidgets('clicking a group from a scrolled grid starts at its top', (
+    tester,
+  ) async {
+    final lineup = [
+      for (var i = 0; i < 36; i++)
+        Channel(
+          id: '$i',
+          name: 'Channel ${'$i'.padLeft(2, '0')}',
+          url: 'https://tv.example/$i',
+          group: i < 30 ? 'News' : 'Sports',
+        ),
+    ];
+    await _mountHome(tester, size: const Size(960, 540), lineup: lineup);
+    for (var row = 0; row < 5; row++) {
+      await _move(tester, LogicalKeyboardKey.arrowDown);
+    }
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+    await _ok(tester);
+    expect(find.text('Playing Channel 30'), findsOneWidget);
+  });
+
+  testWidgets('empty Home offers Retry and keeps Search in the header', (
     tester,
   ) async {
     await _mountHome(tester, size: const Size(960, 540), empty: true);
 
     expect(find.text('No channels available'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await _move(tester, LogicalKeyboardKey.arrowUp);
     await _ok(tester);
     expect(find.text('Find a channel'), findsOneWidget);
+  });
+
+  testWidgets('the first fetch shows loading, never No channels', (
+    tester,
+  ) async {
+    final source = await _FixtureSource.start(tester);
+    late PlaylistRepository repository;
+    late Future<bool> fetch;
+    final db = await _mountHome(
+      tester,
+      size: const Size(960, 540),
+      empty: true,
+      sourceUrl: source.url,
+      beforePump: (value) async {
+        repository = value;
+        fetch = value.refreshAll();
+        await source.requested(1);
+      },
+    );
+    expect(find.text('Loading channels…'), findsOneWidget);
+    expect(find.text('No channels available'), findsNothing);
+
+    source.release();
+    await tester.runAsync(() => fetch);
+    expect(repository.isFetching.value, isFalse);
+    await tester.pump();
+    expect(find.text('No channels available'), findsNothing);
+    await _drain(tester, db);
+    await _ok(tester);
+    expect(find.text('Playing Fixture One'), findsOneWidget);
+  });
+
+  testWidgets('Retry fetches once under repeated OK and reaches the guide', (
+    tester,
+  ) async {
+    final source = await _FixtureSource.start(tester);
+    late PlaylistRepository repository;
+    final db = await _mountHome(
+      tester,
+      size: const Size(960, 540),
+      empty: true,
+      sourceUrl: source.url,
+      beforePump: (value) async {
+        repository = value;
+        source.release(status: HttpStatus.internalServerError);
+        await value.refreshAll();
+      },
+    );
+    await _drain(tester, db);
+    expect(find.text('Couldn’t reach your sources'), findsOneWidget);
+
+    source.hold();
+    final retry = FocusManager.instance.primaryFocus;
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await source.requested(2);
+    });
+    await tester.pump();
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+    }
+    expect(find.text('Retrying…'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus, same(retry));
+
+    source.release();
+    await _fetchSettles(tester, repository);
+    await _drain(tester, db);
+    expect(source.requests, 2);
+    await _ok(tester);
+    expect(find.text('Playing Fixture One'), findsOneWidget);
+  });
+
+  testWidgets('Manage sources, enable one, then Back reaches the guide', (
+    tester,
+  ) async {
+    final source = await _FixtureSource.start(tester);
+    source.release();
+    late PlaylistRepository repository;
+    final db = await _mountHome(
+      tester,
+      size: const Size(960, 540),
+      empty: true,
+      sourceUrl: source.url,
+      sourceEnabled: false,
+      beforePump: (value) async => repository = value,
+    );
+    expect(find.text('All sources are off'), findsOneWidget);
+    await _ok(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+
+    final row = find.text('Example TV');
+    await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(row);
+      await source.requested(1);
+    });
+    await _fetchSettles(tester, repository);
+    await _drain(tester, db);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _ok(tester);
+    expect(find.text('Playing Fixture One'), findsOneWidget);
+  });
+
+  testWidgets('a failed local read offers Retry, then shows the guide', (
+    tester,
+  ) async {
+    final db = await _mountHome(
+      tester,
+      size: const Size(960, 540),
+      beforePump: (_) async {},
+      breakReads: true,
+    );
+    await _drain(tester, db);
+    expect(find.text('Couldn’t load channels'), findsOneWidget);
+    await tester.runAsync(() async {
+      await (await db.database).execute(
+        'ALTER TABLE unavailable_channels RENAME TO channels',
+      );
+    });
+    await _ok(tester);
+    await _drain(tester, db);
+    await _ok(tester);
+    expect(find.text('Playing ${_news.name}'), findsOneWidget);
+  });
+
+  testWidgets('cached channels stay on screen during a refresh', (tester) async {
+    await _mountHome(
+      tester,
+      size: const Size(960, 540),
+      beforePump: (repository) async => repository.isFetching.value = true,
+    );
+    expect(find.text(_news.name), findsOneWidget);
+    expect(find.text('Loading channels…'), findsNothing);
   });
 
   testWidgets('Back dismisses search input and restores the played result', (
@@ -287,27 +677,36 @@ void main() {
     await _move(tester, LogicalKeyboardKey.arrowUp);
     await _move(tester, LogicalKeyboardKey.arrowRight);
     await _ok(tester);
-    expect(find.text('Colour theme'), findsOneWidget);
+    final settings = find.byType(SettingsScreen);
+    final language = find.descendant(
+      of: settings,
+      matching: find.text('Language'),
+    ).hitTestable();
+    expect(language, findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Colour theme'), findsNothing);
+    expect(settings, findsNothing);
     await _ok(tester);
-    expect(find.text('Colour theme'), findsOneWidget);
+    expect(language, findsOneWidget);
   });
 
   testWidgets('OK on a colour theme selects it', (tester) async {
     await _mountHome(tester, size: const Size(960, 540));
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Jamun'));
-    await tester.pumpAndSettle();
+    await _move(tester, LogicalKeyboardKey.arrowDown);
+    await _ok(tester);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(SettingsScreen)),
       listen: false,
     );
     expect(container.read(paletteProvider), KivoPalette.jamun);
-    expect(find.text('In use'), findsOneWidget);
+    expect(find.text('Jamun').hitTestable(), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Jamun colour theme')),
+      isSemantics(isButton: true, isSelected: true),
+    );
   });
 }
 
@@ -344,6 +743,78 @@ BoxDecoration _box(WidgetTester tester, Finder label) {
   return tester.widget<Container>(surface.first).decoration! as BoxDecoration;
 }
 
+/// A local M3U source whose response the test releases.
+class _FixtureSource {
+  _FixtureSource._(this.url);
+
+  final String url;
+  int requests = 0;
+  // Root-zone async objects, so the real server sees them complete.
+  var _response = Zone.root.run(Completer<int>.new);
+  final _arrivals = Zone.root.run(StreamController<void>.broadcast);
+
+  void hold() => _response = Zone.root.run(Completer<int>.new);
+
+  void release({int status = HttpStatus.ok}) => _response.complete(status);
+
+  Future<void> requested(int count) async {
+    while (requests < count) {
+      await _arrivals.stream.first.timeout(const Duration(seconds: 3));
+    }
+  }
+
+  static Future<_FixtureSource> start(WidgetTester tester) async {
+    // Fetches must reach the local server, not the widget-test client.
+    final testClient = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = testClient);
+    final server = (await tester.runAsync(
+      () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    ))!;
+    addTearDown(() => server.close(force: true));
+    final source = _FixtureSource._('http://127.0.0.1:${server.port}/list.m3u');
+    await tester.runAsync(() async {
+      server.listen((request) async {
+        source.requests++;
+        source._arrivals.add(null);
+        request.response.statusCode = await source._response.future;
+        request.response.write(
+          '#EXTM3U\n#EXTINF:-1,Fixture One\nhttps://tv.example/one\n',
+        );
+        await request.response.close();
+      });
+    });
+    return source;
+  }
+}
+
+Future<void> _fetchSettles(
+  WidgetTester tester,
+  PlaylistRepository repository,
+) => tester.runAsync(() async {
+  final idle = Completer<void>();
+  void changed() {
+    if (!repository.isFetching.value && !idle.isCompleted) idle.complete();
+  }
+
+  repository.isFetching.addListener(changed);
+  changed();
+  try {
+    await idle.future.timeout(const Duration(seconds: 3));
+  } finally {
+    repository.isFetching.removeListener(changed);
+  }
+});
+
+/// Lets provider reloads finish their database reads, then renders them.
+Future<void> _drain(WidgetTester tester, DatabaseService db) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.runAsync(db.playlists);
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  await tester.pumpAndSettle();
+}
+
 Future<void> _ok(WidgetTester tester) =>
     _move(tester, LogicalKeyboardKey.select);
 
@@ -357,6 +828,11 @@ Future<DatabaseService> _mountHome(
   required Size size,
   bool history = false,
   bool empty = false,
+  AppLanguage language = AppLanguage.english,
+  String sourceUrl = 'https://tv.example/playlist',
+  bool sourceEnabled = true,
+  bool breakReads = false,
+  Future<void> Function(PlaylistRepository)? beforePump,
   List<Channel> lineup = const [_news, _sport],
   ValueChanged<PlaybackRequest>? onPlayback,
 }) async {
@@ -388,7 +864,8 @@ Future<DatabaseService> _mountHome(
   await tester.runAsync(() async {
     final playlist = await db.upsertPlaylist(
       name: 'Example TV',
-      url: 'https://tv.example/playlist',
+      url: sourceUrl,
+      defaultEnabled: sourceEnabled,
     );
     await db.replaceChannels(
       playlistId: playlist,
@@ -398,10 +875,17 @@ Future<DatabaseService> _mountHome(
       await db.markWatched(lineup.last.url);
       await db.setFavorite(lineup.first.url, true);
     }
+    if (breakReads) {
+      await (await db.database).execute(
+        'ALTER TABLE channels RENAME TO unavailable_channels',
+      );
+      return;
+    }
     final recent = container.listen(recentProvider.future, (_, _) {});
     final channels = container.listen(channelLineupProvider.future, (_, _) {});
     final playlists = container.listen(playlistsProvider.future, (_, _) {});
     await Future.wait([recent.read(), channels.read(), playlists.read()]);
+    await beforePump?.call(repository);
   });
 
   addTearDown(() async {
@@ -414,7 +898,13 @@ Future<DatabaseService> _mountHome(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
+      child: LanguageScope(
+        language: language,
+        child: MaterialApp.router(
+          theme: AppTheme.dark(),
+          routerConfig: router,
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();

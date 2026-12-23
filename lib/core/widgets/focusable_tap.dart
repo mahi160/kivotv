@@ -23,7 +23,9 @@ class FocusableTap extends StatefulWidget {
     this.onFocusChange,
   });
 
-  final VoidCallback onTap;
+  /// Null while the action is unavailable: the item keeps focus but offers no
+  /// activation.
+  final VoidCallback? onTap;
 
   /// TV remote MENU button (KEYCODE_MENU / LogicalKeyboardKey.contextMenu).
   /// Use for secondary actions (e.g. favourite) unreachable via D-pad select.
@@ -48,6 +50,7 @@ class _FocusableTapState extends State<FocusableTap> {
 
   @override
   Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
     return Focus(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
@@ -72,7 +75,9 @@ class _FocusableTapState extends State<FocusableTap> {
           state.position.ensureVisible(
             ro,
             alignment: _scrollAlignment,
-            duration: const Duration(milliseconds: 120),
+            duration: still
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
             curve: Curves.easeOutCubic,
           );
         });
@@ -83,7 +88,7 @@ class _FocusableTapState extends State<FocusableTap> {
         if (k == LogicalKeyboardKey.select ||
             k == LogicalKeyboardKey.enter ||
             k == LogicalKeyboardKey.gameButtonA) {
-          widget.onTap();
+          widget.onTap?.call();
           return KeyEventResult.handled;
         }
         if (widget.onMenu != null && k == LogicalKeyboardKey.contextMenu) {

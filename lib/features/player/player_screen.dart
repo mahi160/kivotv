@@ -17,6 +17,7 @@ import '../../providers/audio_delay_provider.dart';
 import '../../providers/channel_lineup_provider.dart';
 import '../../providers/palette_provider.dart';
 import '../../providers/repository_provider.dart';
+import '../../services/error_log.dart';
 import '../../services/player_tuning.dart';
 import 'playback_session.dart';
 import 'widgets/channel_list_panel.dart';
@@ -29,12 +30,14 @@ class PlayerScreen extends ConsumerStatefulWidget {
     required this.channel,
     this.favouriteUrls,
     @visibleForTesting this.player,
+    @visibleForTesting this.tuning = const PlayerTuning(),
   });
 
   final Channel channel;
 
   /// Null creates the native libmpv player.
   final Player? player;
+  final PlayerTuning tuning;
 
   /// Null uses the full lineup. A Favourites launch keeps its initial order.
   final List<String>? favouriteUrls;
@@ -158,17 +161,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _focus(_playFocusNode);
-      await configurePlayerForLiveTv(_session.player);
-      await applyAudioDelay(_session.player, ref.read(audioDelayProvider));
-      unawaited(observeCacheSpeed(_session.player, _session.bufferSpeed));
-      if (mounted) _open(_session.currentChannel);
-
-      _audioDelaySubscription = ref.listenManual(audioDelayProvider, (_, secs) {
-        applyAudioDelay(_session.player, secs);
-      });
+      await _setUpPlayback();
     });
 
     _scheduleOverlayHide();
+  }
+
+  /// Tunes the native player, then opens the launch channel. Back can leave
+  /// the route during any await, so each one re-checks `mounted`.
+  Future<void> _setUpPlayback() async {
+    await widget.tuning.configure(_session.player);
+    if (!mounted) return;
+    await ref
+        .read(audioDelayProvider.notifier)
+        .loaded
+        .catchError((Object e) => ErrorLog.instance.record('Audio delay', e));
+    if (!mounted) return;
+    // Subscribe before applying, so a change made meanwhile isn't lost.
+    _audioDelaySubscription = ref.listenManual(audioDelayProvider, (_, secs) {
+      widget.tuning.applyAudioDelay(_session.player, secs);
+    });
+    await widget.tuning.applyAudioDelay(
+      _session.player,
+      ref.read(audioDelayProvider),
+    );
+    if (!mounted) return;
+    unawaited(
+      widget.tuning.observeCacheSpeed(
+        _session.player,
+        _session.addBufferSpeedSample,
+      ),
+    );
+    await _open(_session.currentChannel);
   }
 
   /// Reacts to session state changes (current channel, error, toast). Screen
@@ -244,8 +268,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   // ── playback ───────────────────────────────────────────────────────────────
 
-  Future<void> _open(Channel channel, {bool resetSkipBudget = true}) async {
-    await _session.open(channel, resetSkipBudget: resetSkipBudget);
+  Future<void> _open(Channel channel) async {
+    await _session.open(channel);
     if (mounted) _showControls();
   }
 
@@ -317,9 +341,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _openChannelList() {
     final channels = _effectiveZapList;
-    final current = channels.indexWhere(
-      (channel) => channel.url == widget.channel.url,
-    );
+    final current = _session.indexIn(channels);
     setState(() {
       _showChannelList = true;
       _sidebarTargetIndex = current >= 0
@@ -375,14 +397,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       context.pop();
     }
   }
-
-  // ── navigation ─────────────────────────────────────────────────────────────
-
-  void _playPrevious({bool resetSkipBudget = true}) =>
-      _session.previous(resetSkipBudget: resetSkipBudget);
-
-  void _playNext({bool resetSkipBudget = true}) =>
-      _session.next(resetSkipBudget: resetSkipBudget);
 
   // ── number keys ──
 
@@ -474,14 +488,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // other job and the remote behaves the same with controls shown or hidden.
     if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.channelUp) {
-      _playNext();
+      _session.next();
       _showControls();
       return KeyEventResult.handled;
     }
 
     if (key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.channelDown) {
-      _playPrevious();
+      _session.previous();
       _showControls();
       return KeyEventResult.handled;
     }
@@ -510,13 +524,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return KeyEventResult.handled;
     }
 
-    if (key == LogicalKeyboardKey.mediaPlay ||
-        key == LogicalKeyboardKey.mediaPause ||
-        key == LogicalKeyboardKey.mediaPlayPause ||
-        // Space bar: desktop play/pause convention. Harmless on TV remotes
-        // (they don't send `space`), so this only adds a keyboard shortcut.
-        key == LogicalKeyboardKey.space) {
-      _session.player.playOrPause();
+    final playbackCommand = switch (key) {
+      LogicalKeyboardKey.mediaPlay => _session.play,
+      LogicalKeyboardKey.mediaPause => _session.pause,
+      LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.space =>
+        _session.togglePlayback,
+      _ => null,
+    };
+    if (playbackCommand != null) {
+      unawaited(playbackCommand());
       _showControls();
       return KeyEventResult.handled;
     }
@@ -538,6 +554,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final playing = _session.currentChannel;
     final currentChannel = lineup.value?[playing.url] ?? playing;
     final error = _session.error;
+    final zapList = _effectiveZapList;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final fade = still ? Duration.zero : const Duration(milliseconds: 200);
+    final slide = still ? Duration.zero : const Duration(milliseconds: 250);
 
     final screen = PopScope(
       canPop: false,
@@ -585,7 +605,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 opacity: _showOverlay && !_showChannelList && error == null
                     ? 1.0
                     : 0.0,
-                duration: const Duration(milliseconds: 200),
+                duration: fade,
                 child: ExcludeFocus(
                   excluding: !_showOverlay || _showChannelList || error != null,
                   child: IgnorePointer(
@@ -595,11 +615,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       child: PlayerOverlay(
                         channel: currentChannel,
                         providerName: _currentProviderName,
-                        channelIndex: _session.indexIn(_channels),
+                        channelNumber: lineup.value?.numberOf(playing.url),
                         channelTotal: _channels.length,
                         playing: _session.player.stream.playing,
                         initialPlaying: _session.player.state.playing,
-                        onTogglePlayback: _session.player.playOrPause,
+                        onTogglePlayback: _session.togglePlayback,
                         drift: _session.drift,
                         onSync: () => snapToLiveEdge(_session.player),
                         onInteraction: _scheduleOverlayHide,
@@ -618,7 +638,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               IgnorePointer(
                 child: AnimatedOpacity(
                   opacity: _showChannelList ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: fade,
                   child: const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -629,7 +649,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
               ),
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 250),
+                duration: slide,
                 curve: Curves.easeOut,
                 top: AppSpacing.sm,
                 bottom: AppSpacing.sm,
@@ -643,18 +663,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     child: FocusScope(
                       node: _sidebarScopeNode,
                       child: ChannelListPanel(
-                        channels: _effectiveZapList,
-                        channelNumbers: [
-                          for (final channel in _effectiveZapList)
-                            _lineup!.numberOf(channel.url)!,
-                        ],
+                        channels: zapList,
+                        // Only asked for rows from a loaded lineup.
+                        numberOf: (channel) =>
+                            lineup.value!.numberOf(channel.url)!,
                         currentChannel: currentChannel,
                         showingAll: _sidebarShowingAll,
                         onShowAll: () {
                           setState(() => _favouriteUrls = null);
-                          _sidebarScroll.jumpTo(0);
                           _sidebarFocusedIndex = -1;
                           _focus(_sidebarAllFocus);
+                          // An empty list has no scroll view until All fills it.
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _sidebarScroll.hasClients) {
+                              _sidebarScroll.jumpTo(0);
+                            }
+                          });
                         },
                         initialFocusIndex: _sidebarTargetIndex,
                         loading: lineup.isLoading && !lineup.hasValue,
@@ -678,22 +702,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               if (_digits.isNotEmpty)
                 Positioned(
                   top: AppSpacing.tvEdge,
+                  left: AppSpacing.tvEdge,
                   right: AppSpacing.tvEdge,
-                  child: ChannelNumberEntry(
-                    digits: _digits,
-                    channel: _digitTarget,
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: ChannelNumberEntry(
+                      digits: _digits,
+                      channel: _digitTarget,
+                    ),
                   ),
                 ),
 
               // ── Auto-skip toast ───────────────────────────────────────────
               Positioned(
-                left: 0,
-                right: 0,
+                left: AppSpacing.tvEdge,
+                right: AppSpacing.tvEdge,
                 bottom: 80,
                 child: Center(
                   child: AnimatedOpacity(
                     opacity: _session.autoSkippedChannel != null ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 200),
+                    duration: fade,
                     // lastAutoSkippedChannel keeps the text alive during
                     // fade-out so it doesn't vanish before opacity reaches 0.
                     child: AutoSkipToast(

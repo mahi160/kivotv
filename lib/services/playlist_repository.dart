@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
 import '../models/playlist.dart';
@@ -25,6 +24,13 @@ class DebouncedVersion extends ValueNotifier<int> {
   void bump() {
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 150), () => value++);
+  }
+
+  /// Publishes a pending [bump] now.
+  void flush() {
+    if (!(_timer?.isActive ?? false)) return;
+    _timer!.cancel();
+    value++;
   }
 
   @override
@@ -53,17 +59,15 @@ class PlaylistRepository {
   /// Bumped whenever the playlist list itself changes (toggle, availability).
   final playlistsVersion = DebouncedVersion();
 
-  bool _bootstrapped = false;
   Future<void>? _bootstrapFuture;
 
-  Future<void> bootstrap() {
-    if (_bootstrapped) return Future.value();
-    return _bootstrapFuture ??= _bootstrap();
-  }
-
-  /// Bump to re-run [_seedSources] on next launch (e.g. a source was renamed
-  /// or added). Seeding only upserts rows; existing enabled states are kept.
-  static const _seededKey = 'kivo_sources_seeded_v1';
+  Future<void> bootstrap() => _bootstrapFuture ??= _bootstrap().onError(
+    (Object error, StackTrace stack) {
+      _bootstrapFuture = null;
+      ErrorLog.instance.record('Bootstrap failed', error, stack);
+      Error.throwWithStackTrace(error, stack);
+    },
+  );
 
   // ── Sources ───────────────────────────────────────────────────────────────
   // Every source the app ships. Built-ins (kivo://) have a dedicated fetcher;
@@ -118,7 +122,7 @@ class PlaylistRepository {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final req = await client.getUrl(Uri.parse('${IptvidnResolver.base}/'));
-      await (await req.close().timeout(const Duration(seconds: 6))).drain();
+      await req.close().timeout(const Duration(seconds: 6));
     } finally {
       client.close(force: true);
     }
@@ -144,22 +148,16 @@ class PlaylistRepository {
   }
 
   Future<void> _bootstrap() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!(prefs.getBool(_seededKey) ?? false)) {
-        await _seedSources();
-        await prefs.setBool(_seededKey, true);
-      }
-      _bumpAll();
-      playlistsVersion.bump();
-    } catch (e, s) {
-      ErrorLog.instance.record('Bootstrap failed', e, s);
-    } finally {
-      _bootstrapped = true;
-    }
-    // Fire-and-forget: bootstrap returns quickly so the UI shows cached
-    // channels while the network refresh runs in the background.
-    unawaited(refreshAll(force: false));
+    await _seedSources();
+    _bumpAll();
+    playlistsVersion.bump();
+    // Cached channels are ready even if the background refresh fails.
+    unawaited(
+      refreshAll(force: false).catchError((Object error, StackTrace stack) {
+        ErrorLog.instance.record('Startup refresh failed', error, stack);
+        return false;
+      }),
+    );
   }
 
   /// Upserts a row for every shipped source (enabled state of existing rows
@@ -185,42 +183,65 @@ class PlaylistRepository {
 
   static const _staleAfter = Duration(hours: 24);
 
-  Future<void>? _refreshing;
+  Future<bool>? _refreshing;
+  final _sourceRefreshes = <int, Future<bool>>{};
 
-  /// Re-fetches enabled sources. [force] = false (startup) skips M3U lists
-  /// that are fresh and available — they're large and change slowly. A forced
-  /// call (Settings → Refresh now) also gives hidden dead channels another
-  /// chance, and runs after any refresh already in flight.
-  Future<void> refreshAll({bool force = true}) async {
+  void _updateFetching() {
+    final busy = _refreshing != null || _sourceRefreshes.isNotEmpty;
+    // Publish what was fetched before reporting idle, so nothing sees an idle
+    // repository with the old catalog or source availability.
+    if (!busy) {
+      groupsVersion.flush();
+      playlistsVersion.flush();
+    }
+    isFetching.value = busy;
+  }
+
+  /// Re-fetches enabled sources. [force] = false (startup) skips fresh,
+  /// available M3U lists. A forced wave also resets hidden-channel failures.
+  /// False means at least one source's outcome could not be persisted.
+  Future<bool> refreshAll({bool force = true}) async {
+    if (_refreshing case final running?) {
+      final stored = await running;
+      if (!force) return stored;
+    }
+    final wave = _refreshing ??= _refreshAll(force).whenComplete(() {
+      _refreshing = null;
+      _updateFetching();
+    });
+    _updateFetching();
+    return wave;
+  }
+
+  Future<bool> _refreshAll(bool force) async {
     if (force && await _db.clearChannelFailures()) _bumpAll();
-    final running = _refreshing;
-    if (running != null) {
-      await running;
-      if (!force) return;
-    }
-    await (_refreshing ??= _refreshAll(
-      force,
-    ).whenComplete(() => _refreshing = null));
+    final enabled = (await _db.playlists()).where(
+      (p) => p.enabled &&
+          (force || p.isBuiltIn || !p.available || p.isStale(_staleAfter)),
+    );
+    final stored = await Future.wait(enabled.map(_queueSourceRefresh));
+    return stored.every((result) => result);
   }
 
-  Future<void> _refreshAll(bool force) async {
-    isFetching.value = true;
-    try {
-      final enabled = (await _db.playlists()).where(
-        (p) =>
-            p.enabled &&
-            (force || p.isBuiltIn || !p.available || p.isStale(_staleAfter)),
-      );
-      // Network in parallel; each source's DB writes are serialized by
-      // sqflite's transaction queue.
-      await Future.wait(enabled.map(_refreshSource));
-    } finally {
-      isFetching.value = false;
-    }
+  Future<bool> _queueSourceRefresh(Playlist playlist) {
+    final id = playlist.id;
+    // Only competing work for the same playlist waits; the explicit re-enable
+    // must persist its result after any older fetch for that playlist.
+    final previous = _sourceRefreshes[id];
+    late final Future<bool> pending;
+    pending = (previous == null
+        ? _refreshSource(playlist)
+        : previous.then((_) => _refreshSource(playlist))).whenComplete(() {
+      if (_sourceRefreshes[id] == pending) _sourceRefreshes.remove(id);
+      _updateFetching();
+    });
+    _sourceRefreshes[id] = pending;
+    _updateFetching();
+    return pending;
   }
 
-  /// Fetches one source and records whether it worked. Never throws.
-  Future<void> _refreshSource(Playlist p) async {
+  /// True if the result was persisted, even if the source is unavailable.
+  Future<bool> _refreshSource(Playlist p) async {
     List<Channel> channels;
     try {
       channels = await _fetcherFor(p)();
@@ -242,10 +263,13 @@ class PlaylistRepository {
         playlistsVersion.bump();
         changed = true;
       }
+      return true;
     } catch (e, s) {
       ErrorLog.instance.record('Store ${p.name} failed', e, s);
+      return false;
+    } finally {
+      if (changed) _bumpAll();
     }
-    if (changed) _bumpAll();
   }
 
   // ── Queries ───────────────────────────────────────────────────────────────
@@ -280,8 +304,7 @@ class PlaylistRepository {
   /// Playback of [channel] failed; it's hidden after
   /// [DatabaseService.deadChannelThreshold] failures in a row.
   Future<void> recordChannelFailure(Channel channel) async {
-    await _db.recordChannelFailure(channel.url);
-    _bumpAll();
+    if (await _db.recordChannelFailure(channel.url)) _bumpAll();
   }
 
   /// Playback of [channel] worked — resets its failure streak.
@@ -298,16 +321,16 @@ class PlaylistRepository {
 
   /// Toggles a source. Enabling one fetches it right away so its channels
   /// (or its unavailable state) show without waiting for a manual refresh.
-  Future<void> setPlaylistEnabled(
+  Future<bool> setPlaylistEnabled(
     int playlistId, {
     required bool enabled,
   }) async {
     await _db.setPlaylistEnabled(playlistId, enabled: enabled);
     _bumpAll();
     playlistsVersion.bump();
-    if (!enabled) return;
-    final p = (await _db.playlists()).where((x) => x.id == playlistId);
-    if (p.isNotEmpty) await _refreshSource(p.first);
+    if (!enabled) return true;
+    final playlist = (await _db.playlists()).where((p) => p.id == playlistId).firstOrNull;
+    return playlist != null && await _queueSourceRefresh(playlist);
   }
 
   void _bumpAll() {

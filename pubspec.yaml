@@ -43,7 +43,6 @@ dependencies:
   media_kit_libs_android_video: ^1.3.8
   media_kit_libs_macos_video: ^1.1.4
   cached_network_image: ^3.4.1
-  flutter_cache_manager: ^3.4.1
   shared_preferences: ^2.5.5
   wakelock_plus: ^1.2.8
   package_info_plus: ^8.3.0
@@ -53,6 +52,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Tests inspect the cache that cached_network_image uses.
+  flutter_cache_manager: ^3.4.1
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

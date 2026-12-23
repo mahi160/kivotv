@@ -5,21 +5,22 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/back_guard.dart';
 import '../../core/bangla.dart';
-import '../../core/language.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_nav_bar.dart';
 import '../../core/widgets/channel_card.dart';
 import '../../core/widgets/channel_logo.dart';
 import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/focusable_tap.dart';
 import '../../core/widgets/remote_key.dart';
-import '../../core/widgets/tv_button.dart';
 import '../../models/channel.dart';
 import '../../providers/channel_lineup_provider.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../providers/fetch_status_provider.dart';
+import '../../providers/repository_provider.dart';
+import '../../services/error_log.dart';
+import 'home_empty_state.dart';
 
 /// A rail entry: Favourites, All, or one channel group.
 class _Shelf {
@@ -43,25 +44,20 @@ final _shelvesProvider = Provider.autoDispose((ref) {
   final channels = lineup?.all ?? const <Channel>[];
   final groups = <String, List<Channel>>{};
   final favourites = <Channel>[];
-  final numbers = <String, int>{};
-  for (final (i, channel) in channels.indexed) {
-    numbers[channel.url] = i + 1;
+  for (final channel in channels) {
     final group = channel.group?.trim();
     (groups[group == null || group.isEmpty ? 'Other' : group] ??= []).add(
       channel,
     );
     if (channel.isFavorite) favourites.add(channel);
   }
-  return (
-    shelves: [
-      if (favourites.isNotEmpty)
-        _Shelf(_favouritesId, 'Favourites', favourites),
-      if (channels.isNotEmpty) _Shelf(_allId, 'All', channels),
-      for (final MapEntry(:key, :value) in groups.entries)
-        _Shelf('group:$key', key, value),
-    ],
-    numbers: numbers,
-  );
+  return [
+    if (favourites.isNotEmpty)
+      _Shelf(_favouritesId, 'Favourites', favourites),
+    if (channels.isNotEmpty) _Shelf(_allId, 'All', channels),
+    for (final MapEntry(:key, :value) in groups.entries)
+      _Shelf('group:$key', key, value),
+  ];
 });
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -77,12 +73,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _settingsFocus = FocusNode(debugLabel: 'Settings');
   final _resumeFocus = FocusNode(debugLabel: 'Watch again');
   final _firstTile = FocusNode(debugLabel: 'First channel');
+  final _emptyAction = FocusNode(debugLabel: 'Empty guide action');
   final _railArea = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _gridArea = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _railFocus = <String, FocusNode>{};
   final _grid = ScrollController();
   String _shelf = _allId;
   int _tile = 0;
+
+  /// The empty state whose Retry is running; it stays put until that ends.
+  HomeEmptyReason? _retrying;
 
   @override
   void dispose() {
@@ -91,6 +91,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _settingsFocus,
       _resumeFocus,
       _firstTile,
+      _emptyAction,
       _railArea,
       _gridArea,
       ..._railFocus.values,
@@ -108,6 +109,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (id == _shelf) return;
     setState(() => _shelf = id);
     if (_grid.hasClients) _grid.jumpTo(0);
+  }
+
+  /// OK or click on a group: browse it from its first channel. A click selects
+  /// the group here; the remote already has, by focusing the row.
+  void _openShelf(String id) {
+    if (id == _shelf) return _toFirstTile();
+    _select(id);
+    // The new group's first tile exists only after the rebuild.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _toFirstTile());
   }
 
   void _restoreFocus(FocusNode? opener) {
@@ -145,6 +155,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _settings() =>
       _returnTo(context.push<void>(AppRoutes.settings), _settingsFocus);
+
+  HomeEmptyReason _emptyReason({required bool ready}) {
+    final lineup = ref.watch(channelLineupProvider);
+    final playlists = ref.watch(playlistsProvider);
+    final fetching = ref.watch(isFetchingProvider).value;
+    if (!ready) return HomeEmptyReason.loading;
+    if (lineup.hasError || playlists.hasError) {
+      return HomeEmptyReason.readFailed;
+    }
+    // Unknown fetch state counts as pending: don't claim there's nothing yet.
+    final sources = playlists.value;
+    if ((fetching ?? true) || lineup.isLoading || sources == null) {
+      return HomeEmptyReason.loading;
+    }
+    if (!sources.any((p) => p.enabled)) return HomeEmptyReason.sourcesOff;
+    return sources.any((p) => p.enabled && !p.available)
+        ? HomeEmptyReason.unreachable
+        : HomeEmptyReason.noChannels;
+  }
+
+  Future<void> _retry(HomeEmptyReason reason) async {
+    if (_retrying != null) return;
+    setState(() => _retrying = reason);
+    try {
+      if (reason == HomeEmptyReason.readFailed) {
+        ref.invalidate(playlistsProvider);
+        ref.invalidate(channelLineupProvider);
+        await ref.read(channelLineupProvider.future);
+      } else {
+        await ref.read(repositoryProvider).refreshAll();
+      }
+    } catch (e, s) {
+      ErrorLog.instance.record('Home retry failed', e, s);
+    }
+    if (mounted) setState(() => _retrying = null);
+  }
 
   // ── D-pad between areas ───────────────────────────────────────────────────
   // Directional focus works inside the rail and the grid; moves between areas
@@ -228,9 +274,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final ready =
         (lineup.hasValue || lineup.hasError) &&
         (recent.hasValue || recent.hasError);
-    final (:shelves, :numbers) = ref.watch(_shelvesProvider);
+    final shelves = ref.watch(_shelvesProvider);
     ref.listen(_shelvesProvider, (_, next) {
-      if (!next.shelves.any((s) => s.id == _shelf)) {
+      if (!next.any((s) => s.id == _shelf)) {
         setState(() => _shelf = _allId);
       }
     });
@@ -241,6 +287,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final resumeChannel = resume;
     final shelf = shelves.where((s) => s.id == _shelf).firstOrNull;
+    final emptyReason = _retrying ?? _emptyReason(ready: ready);
+    // Autofocus takes the remote even from a route on top, so whatever loads
+    // while a dialog or another screen covers the guide must not ask for it.
+    final onScreen = ModalRoute.of(context)?.isCurrent ?? true;
 
     return PopScope(
       canPop: false,
@@ -280,22 +330,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const SizedBox(height: AppSpacing.md),
                   Expanded(
                     child: !ready || shelf == null
-                        ? _EmptyState(
-                            message: !ready
-                                ? context.tr(
-                                    'Loading channels…',
-                                    'চ্যানেল আসছে…',
-                                  )
-                                : lineup.hasError
-                                ? context.tr(
-                                    'Couldn’t load channels',
-                                    'চ্যানেল আনা যায়নি',
-                                  )
-                                : context.tr(
-                                    'No channels available',
-                                    'কোনো চ্যানেল নেই',
-                                  ),
-                            onSearch: ready ? _search : null,
+                        ? HomeEmptyState(
+                            reason: emptyReason,
+                            retrying: _retrying != null,
+                            focusNode: _emptyAction,
+                            autofocus: onScreen,
+                            onRetry: () => _retry(emptyReason),
+                            onManageSources: () => _returnTo(
+                              context.push<void>(AppRoutes.settings),
+                              _emptyAction,
+                            ),
                           )
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -309,7 +353,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     selected: _shelf,
                                     nodeFor: _railNode,
                                     onFocus: _select,
-                                    onOpen: _toFirstTile,
+                                    onOpen: _openShelf,
                                   ),
                                 ),
                               ),
@@ -323,6 +367,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       _ResumeCard(
                                         channel: resumeChannel,
                                         focusNode: _resumeFocus,
+                                        autofocus: onScreen,
                                         onOpen: () => _open(resumeChannel),
                                       ),
                                       const SizedBox(height: 22),
@@ -332,10 +377,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         focusNode: _gridArea,
                                         child: _Grid(
                                           channels: shelf.channels,
-                                          numbers: numbers,
+                                          numberOf: (channel) =>
+                                              lineup.value!.numberOf(channel.url)!,
                                           controller: _grid,
                                           firstTile: _firstTile,
-                                          autofocus: resumeChannel == null,
+                                          autofocus:
+                                              onScreen && resumeChannel == null,
                                           onFocus: (i) => _tile = i,
                                           onOpen: (channel) => _open(
                                             channel,
@@ -366,33 +413,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.message, this.onSearch});
-
-  final String message;
-  final VoidCallback? onSearch;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, style: Theme.of(context).textTheme.headlineMedium),
-        if (onSearch case final search?) ...[
-          const SizedBox(height: AppSpacing.sm),
-          TvButton(
-            autofocus: true,
-            primary: true,
-            icon: AppIcons.search,
-            onTap: search,
-            child: Text(context.tr('Search channels', 'চ্যানেল খুঁজুন')),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
 /// Channel groups. Moving onto a group shows its channels straight away.
 class _Rail extends StatelessWidget {
   const _Rail({
@@ -407,7 +427,7 @@ class _Rail extends StatelessWidget {
   final String selected;
   final FocusNode Function(String id) nodeFor;
   final ValueChanged<String> onFocus;
-  final VoidCallback onOpen;
+  final ValueChanged<String> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -431,7 +451,7 @@ class _Rail extends StatelessWidget {
             selected: isSelected,
             child: FocusableTap(
               focusNode: nodeFor(shelf.id),
-              onTap: onOpen,
+              onTap: () => onOpen(shelf.id),
               builder: (_, focused) {
                 final ink = focused
                     ? c.ink
@@ -491,11 +511,13 @@ class _ResumeCard extends StatelessWidget {
   const _ResumeCard({
     required this.channel,
     required this.focusNode,
+    required this.autofocus,
     required this.onOpen,
   });
 
   final Channel channel;
   final FocusNode focusNode;
+  final bool autofocus;
   final VoidCallback onOpen;
 
   @override
@@ -506,7 +528,7 @@ class _ResumeCard extends StatelessWidget {
       button: true,
       child: FocusableTap(
         focusNode: focusNode,
-        autofocus: true,
+        autofocus: autofocus,
         onTap: onOpen,
         builder: (_, focused) => FocusRing(
           focused: focused,
@@ -563,7 +585,7 @@ class _ResumeCard extends StatelessWidget {
 class _Grid extends StatelessWidget {
   const _Grid({
     required this.channels,
-    required this.numbers,
+    required this.numberOf,
     required this.controller,
     required this.firstTile,
     required this.autofocus,
@@ -572,7 +594,7 @@ class _Grid extends StatelessWidget {
   });
 
   final List<Channel> channels;
-  final Map<String, int> numbers;
+  final int Function(Channel) numberOf;
   final ScrollController controller;
   final FocusNode firstTile;
   final bool autofocus;
@@ -611,7 +633,7 @@ class _Grid extends StatelessWidget {
                 },
                 child: ChannelCard(
                   channel: channel,
-                  number: numbers[channel.url],
+                  number: numberOf(channel),
                   focusNode: index == 0 ? firstTile : null,
                   autofocus: index == 0 && autofocus,
                   onTap: () => onOpen(channel),

@@ -9,8 +9,9 @@ import 'app_icon.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
 
-/// A channel as a grid tile: logo card with the channel number and name
-/// below. Focus scales the tile slightly, rings the logo and colours the name.
+/// A channel as a grid tile: logo card, then the channel number and favourite
+/// star on their own line, then up to two lines of name. Focus scales the tile
+/// slightly, rings the logo and colours the text.
 class ChannelCard extends StatelessWidget {
   const ChannelCard({
     super.key,
@@ -48,6 +49,10 @@ class ChannelCard extends StatelessWidget {
           final name = theme.textTheme.titleMedium?.copyWith(
             color: focused ? c.focus : c.text,
           );
+          final meta = theme.textTheme.bodyMedium?.copyWith(
+            color: focused ? c.focus : c.muted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
           return AnimatedScale(
             scale: focused ? 1.05 : 1,
             duration: still ? Duration.zero : const Duration(milliseconds: 150),
@@ -65,33 +70,24 @@ class ChannelCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    if (number case final n?) ...[
-                      Text(
-                        '$n',
-                        style: name?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: focused ? c.focus : c.muted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Expanded(
-                      child: Text(
-                        channel.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: name,
-                      ),
-                    ),
+                    // The tile's label already announces the number.
+                    if (number case final n?)
+                      ExcludeSemantics(child: Text('$n', style: meta)),
+                    const Spacer(),
                     if (channel.isFavorite)
                       AppIcon(
                         AppIcons.star,
-                        size: 14,
+                        size: 12,
                         color: focused ? c.focus : c.muted,
                         semanticLabel: context.tr('Favourite', 'প্রিয়'),
                       ),
                   ],
+                ),
+                Text(
+                  channel.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: name,
                 ),
               ],
             ),
@@ -102,12 +98,16 @@ class ChannelCard extends StatelessWidget {
   }
 }
 
-/// Height of a [ChannelCard] that is [width] wide, including the name line at
-/// the current theme and text scale.
+/// Height of a [ChannelCard] that is [width] wide, including the number line
+/// and two name lines at the current theme and text scale.
 double channelCardHeight(BuildContext context, double width) {
-  final style = Theme.of(context).textTheme.titleMedium;
-  final fontSize = style?.fontSize ?? 14;
-  final line =
-      MediaQuery.textScalerOf(context).scale(fontSize) * (style?.height ?? 1.2);
-  return width / AppSpacing.logoAspect + 5 + line + 2;
+  final text = Theme.of(context).textTheme;
+  final scaler = MediaQuery.textScalerOf(context);
+  double line(TextStyle? style) =>
+      scaler.scale(style?.fontSize ?? 14) * (style?.height ?? 1.2);
+  return width / AppSpacing.logoAspect +
+      5 +
+      line(text.bodyMedium) +
+      2 * line(text.titleMedium) +
+      2;
 }

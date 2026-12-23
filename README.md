@@ -29,8 +29,8 @@ watch, not manage URLs.
   - live-edge drift tracking and a **Go live** button that appears when needed
   - a slide-in channel picker for browsing without leaving the stream. Press
     Right while the controls are hidden, or select Channels in the controls.
-  - number keys jump to a channel by its position in the active list;
-    `0` or the remote's Last key returns to the previous channel
+  - number keys use the global lineup number, even while Up and Down cycle
+    through Favourites; `0` or the Last key returns to the previous channel
   - per-user audio delay (A/V sync) for TVs/soundbars whose HDMI audio
     pipeline adds latency the player can't otherwise see
 - **Favourites & watch history**, persisted per channel URL.
@@ -91,7 +91,6 @@ lib/
     theme/              AppColors (Palette bundle) · AppSpacing · AppTheme
     widgets/            ChannelCard · SettingsDrawer · FocusableTap (D-pad
                         focus/activate wrapper used by every tappable widget)
-    image_cache_util.dart  UI-layer image-cache purge (kept out of the repo)
     back_guard.dart     Swallows duplicate KEYCODE_BACK from flaky TV firmware
   features/
     home/               Dashboard (Live / Favourites / Recent / Groups rows)

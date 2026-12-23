@@ -10,6 +10,8 @@ import 'core/theme/app_spacing.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/kivo_logo.dart';
+import 'core/widgets/remote_key.dart';
+import 'core/widgets/tv_button.dart';
 import 'core/widgets/update_dialog.dart';
 import 'services/app_updater.dart';
 import 'services/error_log.dart';
@@ -87,24 +89,13 @@ class _KivoAppState extends ConsumerState<KivoApp> {
         theme: AppTheme.light(palette),
         darkTheme: AppTheme.dark(palette),
         themeMode: themeMode,
-        builder: (context, child) {
-          // TV UIs are pre-sized for 10-foot viewing; accessibility text scale
-          // should not apply or it will overflow fixed-height cards and rows.
-          final mq = MediaQuery.of(context);
-          return MediaQuery(
-            data: mq.copyWith(
-              textScaler: mq.textScaler.clamp(
-                minScaleFactor: 1.0,
-                maxScaleFactor: 1.0,
-              ),
-            ),
-            child: bootstrap.when(
-              data: (_) => child!,
-              error: (err, _) => _BootstrapError(error: err),
-              loading: () => const _SplashScreen(),
-            ),
-          );
-        },
+        builder: (context, child) => bootstrap.when(
+          data: (_) => child!,
+          error: (_, _) => _BootstrapError(
+            onRetry: () => ref.invalidate(bootstrapProvider),
+          ),
+          loading: () => const _SplashScreen(),
+        ),
         ),
       ),
     );
@@ -168,8 +159,8 @@ class _SplashScreen extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _BootstrapError extends StatelessWidget {
-  const _BootstrapError({required this.error});
-  final Object error;
+  const _BootstrapError({required this.onRetry});
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -188,10 +179,17 @@ class _BootstrapError extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 12),
-              Text(
-                '${context.tr('Database could not be initialised.', 'ডেটাবেস চালু করা যায়নি।')}\n$error',
+              BiLabel(
+                'Couldn’t open your channel guide.',
+                'চ্যানেল তালিকা খোলা যায়নি।',
                 style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TvButton(
+                autofocus: true,
+                primary: true,
+                onTap: onRetry,
+                child: const BiLabel('Retry', 'আবার চেষ্টা করুন'),
               ),
             ],
           ),

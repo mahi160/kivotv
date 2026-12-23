@@ -5,7 +5,7 @@ import 'notifier_stream.dart';
 import 'repository_provider.dart';
 import 'sort_provider.dart';
 
-final _lineupVersion = StreamProvider.autoDispose<int>(
+final catalogVersionProvider = StreamProvider.autoDispose<int>(
   (ref) =>
       valueNotifierStream(ref, ref.watch(repositoryProvider).groupsVersion),
 );
@@ -41,7 +41,7 @@ class ChannelLineupNotifier extends AsyncNotifier<ChannelLineup> {
   Future<ChannelLineup> build() async {
     final repository = ref.watch(repositoryProvider);
     ref.watch(
-      _lineupVersion.select(
+      catalogVersionProvider.select(
         (event) => event.value ?? repository.groupsVersion.value,
       ),
     );

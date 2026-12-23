@@ -7,6 +7,7 @@ import 'repository_provider.dart';
 /// The root widget watches this provider and shows a splash/loading screen
 /// until it resolves. Errors are surfaced to the user instead of swallowed
 /// by a fire-and-forget catchError().
-final bootstrapProvider = FutureProvider<void>((ref) async {
-  await ref.watch(repositoryProvider).bootstrap();
-});
+final bootstrapProvider = FutureProvider<void>(
+  (ref) => ref.watch(repositoryProvider).bootstrap(),
+  retry: (_, _) => null,
+);

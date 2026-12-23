@@ -16,7 +16,7 @@ class ChannelListPanel extends StatelessWidget {
   const ChannelListPanel({
     super.key,
     required this.channels,
-    required this.channelNumbers,
+    required this.numberOf,
     required this.currentChannel,
     required this.showingAll,
     required this.onShowAll,
@@ -31,7 +31,7 @@ class ChannelListPanel extends StatelessWidget {
   });
 
   final List<Channel> channels;
-  final List<int> channelNumbers;
+  final int Function(Channel) numberOf;
   final Channel currentChannel;
   final bool showingAll;
   final VoidCallback onShowAll;
@@ -109,7 +109,7 @@ class ChannelListPanel extends StatelessWidget {
                             final channel = channels[index];
                             return _SidebarRow(
                               key: ValueKey(channel.url),
-                              number: channelNumbers[index],
+                              number: numberOf(channel),
                               channel: channel,
                               isCurrent: channel.url == currentChannel.url,
                               focusNode: index == initialFocusIndex
@@ -183,7 +183,8 @@ class _SidebarRow extends StatelessWidget {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 26,
+                      // Grows with the text so four digits never wrap.
+                      width: MediaQuery.textScalerOf(context).scale(30),
                       child: Text(
                         '$number',
                         textAlign: TextAlign.right,

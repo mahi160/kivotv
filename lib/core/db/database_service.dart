@@ -171,11 +171,7 @@ CREATE TABLE IF NOT EXISTS recently_watched (
             'available',
             'INTEGER NOT NULL DEFAULT 1',
           );
-          await db.execute(
-            'DELETE FROM playlists WHERE url IN '
-            "('kivo://tflix', 'kivo://streamcrichd', 'kivo://localiptv',"
-            " 'kivo://footmad') OR url LIKE 'kivo://footmad/%'",
-          );
+          await _retireLegacyPlaylists(db);
         }
         // v10 → v11: per-channel consecutive playback failures.
         if (oldVersion < 11) {
@@ -193,6 +189,28 @@ CREATE TABLE IF NOT EXISTS recently_watched (
       await opened.execute('PRAGMA cache_size=-8000');
     } catch (_) {}
     return opened;
+  }
+
+  static const _remainingMemberships =
+      'FROM channel_playlists WHERE channel_url = channels.url';
+
+  Future<void> _retireLegacyPlaylists(Database db) async {
+    const retiring = 'SELECT id FROM playlists WHERE url IN '
+        "('kivo://tflix', 'kivo://streamcrichd', 'kivo://localiptv',"
+        " 'kivo://footmad') OR url LIKE 'kivo://footmad/%'";
+    // Drop every retiring membership before choosing a surviving owner, just
+    // as a source refresh chooses from the memberships left after removal.
+    // Re-parent in place so favourites and watch history aren't cascaded away.
+    await db.execute(
+      'DELETE FROM channel_playlists WHERE playlist_id IN ($retiring)',
+    );
+    await db.execute(
+      'UPDATE channels SET playlist_id = '
+      '(SELECT MIN(playlist_id) $_remainingMemberships) '
+      'WHERE playlist_id IN ($retiring) '
+      'AND EXISTS (SELECT 1 $_remainingMemberships)',
+    );
+    await db.execute('DELETE FROM playlists WHERE id IN ($retiring)');
   }
 
   Future<void> _createSchema(Database db) async {
@@ -567,15 +585,14 @@ END''';
         ' AND channel_url IN ($placeholders)',
         [playlistId, ...slice],
       );
-      const remaining =
-          'FROM channel_playlists WHERE channel_url = channels.url';
       await txn.rawDelete(
         'DELETE FROM channels WHERE url IN ($placeholders)'
-        ' AND NOT EXISTS (SELECT 1 $remaining)',
+        ' AND NOT EXISTS (SELECT 1 $_remainingMemberships)',
         slice,
       );
       await txn.rawUpdate(
-        'UPDATE channels SET playlist_id = (SELECT MIN(playlist_id) $remaining)'
+        'UPDATE channels SET playlist_id = '
+        '(SELECT MIN(playlist_id) $_remainingMemberships)'
         ' WHERE playlist_id = ? AND url IN ($placeholders)',
         [playlistId, ...slice],
       );
@@ -664,10 +681,11 @@ LIMIT  ?
     );
   }
 
-  Future<void> recordChannelFailure(String channelUrl) async {
+  /// Returns true if this failure is the one that hid the channel.
+  Future<bool> recordChannelFailure(String channelUrl) async {
     final db = await database;
     // Two-step upsert: no SQLite 3.24+ ON CONFLICT needed (see replaceChannels).
-    await db.transaction((txn) async {
+    return db.transaction((txn) async {
       await txn.rawInsert(
         'INSERT OR IGNORE INTO channel_failures (channel_url, count)'
         ' VALUES (?, 0)',
@@ -677,18 +695,31 @@ LIMIT  ?
         'UPDATE channel_failures SET count = count + 1 WHERE channel_url = ?',
         [channelUrl],
       );
+      final crossed = await txn.query(
+        'channel_failures',
+        where: 'channel_url = ? AND count = ?',
+        whereArgs: [channelUrl, deadChannelThreshold],
+      );
+      return crossed.isNotEmpty;
     });
   }
 
-  /// Returns true if a failure record existed (i.e. visibility may change).
+  /// Returns true if this brought a hidden channel back.
   Future<bool> clearChannelFailure(String channelUrl) async {
     final db = await database;
-    final n = await db.delete(
-      'channel_failures',
-      where: 'channel_url = ?',
-      whereArgs: [channelUrl],
-    );
-    return n > 0;
+    return db.transaction((txn) async {
+      final unhidden = await txn.delete(
+        'channel_failures',
+        where: 'channel_url = ? AND count >= ?',
+        whereArgs: [channelUrl, deadChannelThreshold],
+      );
+      await txn.delete(
+        'channel_failures',
+        where: 'channel_url = ?',
+        whereArgs: [channelUrl],
+      );
+      return unhidden > 0;
+    });
   }
 
   Future<bool> clearChannelFailures() async {

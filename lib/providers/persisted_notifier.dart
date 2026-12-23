@@ -14,9 +14,12 @@ abstract class PersistedNotifier<T> extends Notifier<T> {
   T? readSaved(SharedPreferences prefs);
   Future<void> writeSaved(SharedPreferences prefs, T value);
 
+  /// Completes once the saved value, if any, has replaced [initialValue].
+  late Future<void> loaded;
+
   @override
   T build() {
-    _load();
+    loaded = _load();
     return initialValue;
   }
 

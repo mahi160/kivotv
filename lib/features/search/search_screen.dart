@@ -27,6 +27,8 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
+typedef _ResultAnchor = ({String reference, int index});
+
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   static const _pageSize = 60;
 
@@ -46,6 +48,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _hasMore = false;
   int _generation = 0;
   int? _pageResultIndex;
+  _ResultAnchor? _restoreResult;
 
   @override
   void initState() {
@@ -68,23 +71,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onChanged(String value) {
     final query = value.trim();
     if (query == _query) return;
-    _debounce?.cancel();
-    _generation++;
-    setState(() {
-      _query = query;
-      _results.clear();
-      _pageResultIndex = null;
-      _loading = false;
-      _failed = false;
-      _hasMore = query.isNotEmpty;
-    });
+    _query = query;
+    _restoreResult = null;
+    _resetResults();
     if (_hasMore) {
       _debounce = Timer(const Duration(milliseconds: 250), _loadNextPage);
     }
   }
 
-  // ponytail: LIMIT/OFFSET paging can skip rows if a source changes mid-search;
-  // switch to stable cursors if this becomes noticeable while browsing results.
+  void _onCatalogChanged() {
+    if (_query.isEmpty) return;
+    final focused = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<TvChannelRow>();
+    if (focused != null && ModalRoute.isCurrentOf(context) == true) {
+      _restoreResult = _anchorFor(focused.channel.url);
+    }
+    _resetResults();
+    unawaited(_loadNextPage());
+  }
+
+  void _resetResults() {
+    _debounce?.cancel();
+    _generation++;
+    setState(() {
+      _results.clear();
+      _pageResultIndex = null;
+      _loading = false;
+      _failed = false;
+      _hasMore = _query.isNotEmpty;
+    });
+  }
+
+  _ResultAnchor? _anchorFor(String reference) {
+    final index = _results.indexWhere((channel) => channel.url == reference);
+    return index < 0 ? null : (reference: reference, index: index);
+  }
+
+  int? _indexFor(_ResultAnchor anchor) =>
+      _anchorFor(anchor.reference)?.index ??
+      (_results.isEmpty ? null : anchor.index.clamp(0, _results.length - 1));
+
   Future<void> _loadNextPage() async {
     if (_loading || !_hasMore || (_debounce?.isActive ?? false)) return;
     final generation = _generation;
@@ -99,9 +125,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             sortAlpha: ref.read(sortAlphaProvider),
           );
       if (!mounted || generation != _generation) return;
-      final moveFocus = _pageAction.hasPrimaryFocus;
+      final fromAction = _pageAction.hasPrimaryFocus;
+      final restore = _restoreResult;
       setState(() {
-        if (moveFocus) {
+        if (fromAction) {
           _pageResultIndex = page.isNotEmpty
               ? _results.length
               : _results.isNotEmpty
@@ -109,17 +136,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               : null;
         }
         _results.addAll(page);
+        if (restore != null) _pageResultIndex = _indexFor(restore);
+        _restoreResult = null;
         _hasMore = page.length == _pageSize;
         _loading = false;
         _failed = false;
       });
-      if (moveFocus) _focusPageResult(generation);
+      if (fromAction || restore != null) _focusPageResult(generation);
     } catch (_) {
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _failed = true;
       });
+      if (_restoreResult != null) _focusPageResult(generation);
     }
   }
 
@@ -139,18 +169,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _pageResult.requestFocus();
       } else if (_pageAction.parent == null) {
         _field.requestFocus();
+      } else if (_failed && _results.isEmpty) {
+        _pageAction.requestFocus();
       }
     });
   }
 
   Future<void> _open(Channel channel) async {
     final opener = FocusManager.instance.primaryFocus;
+    final anchor = _anchorFor(channel.url);
+    final generation = _generation;
     await context.push<void>(AppRoutes.player, extra: PlaybackRequest(channel));
     if (!mounted) return;
     _backGuard.arm();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      (opener?.parent != null ? opener : _back)?.requestFocus();
+      if (generation == _generation || anchor == null) {
+        (opener?.parent != null ? opener : _back)?.requestFocus();
+      } else if (_loading || _failed) {
+        _restoreResult = anchor;
+        if (_failed) _focusPageResult(_generation);
+      } else {
+        setState(() => _pageResultIndex = _indexFor(anchor));
+        _focusPageResult(_generation);
+      }
     });
   }
 
@@ -168,6 +210,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(catalogVersionProvider, (previous, next) {
+      if (previous?.value != null && previous?.value != next.value) {
+        _onCatalogChanged();
+      }
+    });
+    ref.listen(sortAlphaProvider, (_, _) => _onCatalogChanged());
     final theme = Theme.of(context);
     return PopScope(
       canPop: false,

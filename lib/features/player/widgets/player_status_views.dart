@@ -187,19 +187,23 @@ class ChannelNumberEntry extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.xs),
-            Text(
-              target.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: c.text,
+            Flexible(
+              child: Text(
+                target.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: c.text,
+                ),
               ),
             ),
           ] else
-            Text(
-              context.tr('No channel $digits', 'চ্যানেল $digits নেই'),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: c.text,
+            Flexible(
+              child: Text(
+                context.tr('No channel $digits', 'চ্যানেল $digits নেই'),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: c.text,
+                ),
               ),
             ),
         ],
@@ -230,14 +234,18 @@ class AutoSkipToast extends StatelessWidget {
         children: [
           AppIcon(AppIcons.skipNext, size: 16, color: c.muted),
           const SizedBox(width: 8),
-          Text(
-            context.tr(
-              'Skipped · $channelName unavailable',
-              'বাদ দেওয়া হলো · $channelName চলছে না',
+          Flexible(
+            child: Text(
+              context.tr(
+                'Skipped · $channelName unavailable',
+                'বাদ দেওয়া হলো · $channelName চলছে না',
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(color: c.muted),
             ),
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: c.muted),
           ),
         ],
       ),

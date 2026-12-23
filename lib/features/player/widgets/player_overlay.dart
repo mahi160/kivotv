@@ -22,7 +22,7 @@ class PlayerOverlay extends StatelessWidget {
     this.providerName,
     required this.drift,
     required this.onSync,
-    required this.channelIndex,
+    required this.channelNumber,
     required this.channelTotal,
     required this.playing,
     required this.initialPlaying,
@@ -39,7 +39,8 @@ class PlayerOverlay extends StatelessWidget {
   final String? providerName;
   final DriftTracker drift;
   final VoidCallback onSync;
-  final int channelIndex;
+  /// The channel's one-based lineup number, when it is in the lineup.
+  final int? channelNumber;
   final int channelTotal;
   final Stream<bool> playing;
   final bool initialPlaying;
@@ -59,10 +60,10 @@ class PlayerOverlay extends StatelessWidget {
       if (channel.group case final group? when group.isNotEmpty)
         context.tr(group, banglaGroups[group] ?? group),
       if (providerName case final name? when name.isNotEmpty) name,
-      if (channelIndex >= 0 && channelTotal > 0)
+      if (channelNumber != null)
         context.tr(
-          'channel ${channelIndex + 1} of $channelTotal',
-          '$channelTotalটির মধ্যে ${channelIndex + 1} নং চ্যানেল',
+          'channel $channelNumber of $channelTotal',
+          '$channelTotalটির মধ্যে $channelNumber নং চ্যানেল',
         ),
     ].join(', ');
 
