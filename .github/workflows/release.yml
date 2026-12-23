@@ -7,8 +7,14 @@ on:
       - prod
 
 jobs:
+  # The same analyze-and-test job as CI, on the commit being released. It is
+  # given no secrets.
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build-and-release:
     name: Build & release
+    needs: checks
     runs-on: ubuntu-latest
     # Repo default GITHUB_TOKEN permissions are read-only, which makes
     # softprops/action-gh-release fail with "Resource not accessible by

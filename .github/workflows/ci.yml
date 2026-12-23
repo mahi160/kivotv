@@ -1,12 +1,16 @@
 name: CI
 
 # Analyze + test on every pull request and on pushes to any branch except
-# `prod` (prod runs release.yml, which builds and publishes the APK).
+# `prod`. The release workflows call this one before they publish anything.
 on:
+  workflow_call:
   pull_request:
   push:
     branches-ignore:
       - prod
+
+permissions:
+  contents: read
 
 jobs:
   check:
